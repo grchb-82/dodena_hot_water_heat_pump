@@ -1,0 +1,185 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Geräteprofil",
+        "data": {
+          "profile": "Gerätemodell"
+        },
+        "description": "Profil wählen. Einstellungen und Messdaten bleiben beim Update erhalten."
+      },
+      "presence": {
+        "title": "Anwesenheit je Handy",
+        "description": "Je ausgewählter Benachrichtigungsaktion die passende Person auswählen."
+      },
+      "parameters": {
+        "title": "DODENA Brauchwasser WP",
+        "data": {
+          "power": "Leistungssensor (W)",
+          "energy": "Energiezähler (kWh)",
+          "room": "Raumtemperatur (°C)",
+          "supply": "Stromversorgung (nur lesen)",
+          "person": "Anwesenheit",
+          "phones": "Push-Empfänger (Companion-App)",
+          "volume": "Speichervolumen (Liter)",
+          "target": "Solltemperatur (°C, nur Information)",
+          "standby": "Standby Obergrenze (W)",
+          "pump_min": "Wärmepumpe Untergrenze (W)",
+          "pump_max": "Wärmepumpe Obergrenze (W)",
+          "heater": "Heizstab Untergrenze (W)",
+          "combo": "Kombibetrieb Untergrenze (W)",
+          "cold": "Kritische Raumtemperatur (°C)",
+          "cool": "Temperaturvorwarnung (°C)",
+          "high_energy": "Tagesverbrauch Warnschwelle (kWh)",
+          "long_run": "Heizphase Warnschwelle (h)",
+          "hysteresis": "Schalthysterese (K, Annahme)",
+          "individual_presence": "Anwesenheit je Empfänger separat zuordnen",
+          "profile": "Geräteprofil",
+          "wp_limit": "Maximaltemperatur Wärmepumpe (°C)",
+          "heater_limit": "Maximaltemperatur Heizstab (°C)",
+          "heater_power": "Heizstableistung (W)",
+          "cop_initial": "COP Startwert",
+          "air_min": "Minimale Ansaugluft (°C)",
+          "air_max": "Maximale Ansaugluft (°C)",
+          "time_w": "TIME_W (h)",
+          "frost_start": "Frostschutz Start (°C)",
+          "frost_stop": "Frostschutz Ende (°C)",
+          "anti_target": "Legionellenschutz Ziel (°C)",
+          "learn_heater": "Erlernte Heizstableistung verwenden",
+          "p1_time": "P1 Zeit / time",
+          "p2_time": "P2 Zeit / time",
+          "p1_target": "P1 Ziel / target (°C)",
+          "p2_target": "P2 Ziel / target (°C)",
+          "legacy_green": "Bisherige Messungen stammen vom selben Gerät im GREEN-Modus (einmalig bestätigen)",
+          "boost_next": "Folgebetriebsart nach BOOST (Generic)",
+          "nominal_wp_power": "Nennleistung Wärmepumpe elektrisch (W)",
+          "device_name": "Gerätename",
+          "quiet_start": "Nachtruhe Beginn",
+          "quiet_end": "Nachtruhe Ende",
+          "humidity": "Luftfeuchtigkeit (optional)",
+          "air_warning": "Lufttemperatur Vorwarnung (°C)",
+          "push_warnings": "Warnmeldungen zusätzlich per Push",
+          "push_maintenance": "Wartung zusätzlich per Push"
+        }
+      },
+      "nfc": {
+        "title": "NFC-Betriebsarten",
+        "description": "Tag-ID aus Einstellungen → Tags eintragen. Leere Felder deaktivieren die Zuordnung.",
+        "data": {
+          "green": "GREEN",
+          "auto": "AUTO",
+          "boost": "BOOST",
+          "p1": "P1",
+          "p2": "P2",
+          "p1_p2": "P1 + P2",
+          "off": "AUS"
+        }
+      }
+    },
+    "error": {
+      "thresholds": "Temperatur- und Leistungsgrenzwerte müssen in aufsteigender Reihenfolge liegen.",
+      "units": "Bitte vorhandene Sensoren mit W, kWh und °C auswählen.",
+      "phones": "Mindestens eine verfügbare mobile_app-Benachrichtigungsaktion auswählen.",
+      "hysteresis_target": "Ganzzahlige Werte; Solltemperatur minus Hysterese mindestens 5 °C.",
+      "nfc_duplicate": "Tag-IDs müssen eindeutig sein (max. 255 Zeichen).",
+      "duplicate_source": "Leistungs- oder Energiequelle bereits zugeordnet.",
+      "duplicate_name": "Gerätename bereits vergeben.",
+      "device_name_invalid": "Bitte einen Gerätenamen eingeben (1–100 Zeichen).",
+      "presence_required": "Anwesenheit für die Empfänger zuordnen.",
+      "migration_source_changed": "Zur Übernahme der Kalibrierung müssen Leistungs- und Energiequelle unverändert bleiben."
+    },
+    "abort": {
+      "single_instance_allowed": "Nur eine Instanz zulässig."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Geräteprofil",
+        "data": {
+          "profile": "Gerätemodell"
+        },
+        "description": "Profil wählen. Einstellungen und Messdaten bleiben beim Update erhalten."
+      },
+      "presence": {
+        "title": "Anwesenheit je Handy",
+        "description": "Je ausgewählter Benachrichtigungsaktion die passende Person auswählen."
+      },
+      "parameters": {
+        "title": "DODENA Brauchwasser WP",
+        "data": {
+          "power": "Leistungssensor (W)",
+          "energy": "Energiezähler (kWh)",
+          "room": "Raumtemperatur (°C)",
+          "supply": "Stromversorgung (nur lesen)",
+          "person": "Anwesenheit",
+          "phones": "Push-Empfänger (Companion-App)",
+          "volume": "Speichervolumen (Liter)",
+          "target": "Solltemperatur (°C, nur Information)",
+          "standby": "Standby Obergrenze (W)",
+          "pump_min": "Wärmepumpe Untergrenze (W)",
+          "pump_max": "Wärmepumpe Obergrenze (W)",
+          "heater": "Heizstab Untergrenze (W)",
+          "combo": "Kombibetrieb Untergrenze (W)",
+          "cold": "Kritische Raumtemperatur (°C)",
+          "cool": "Temperaturvorwarnung (°C)",
+          "high_energy": "Tagesverbrauch Warnschwelle (kWh)",
+          "long_run": "Heizphase Warnschwelle (h)",
+          "hysteresis": "Schalthysterese (K, Annahme)",
+          "individual_presence": "Anwesenheit je Empfänger separat zuordnen",
+          "profile": "Geräteprofil",
+          "wp_limit": "Maximaltemperatur Wärmepumpe (°C)",
+          "heater_limit": "Maximaltemperatur Heizstab (°C)",
+          "heater_power": "Heizstableistung (W)",
+          "cop_initial": "COP Startwert",
+          "air_min": "Minimale Ansaugluft (°C)",
+          "air_max": "Maximale Ansaugluft (°C)",
+          "time_w": "TIME_W (h)",
+          "frost_start": "Frostschutz Start (°C)",
+          "frost_stop": "Frostschutz Ende (°C)",
+          "anti_target": "Legionellenschutz Ziel (°C)",
+          "learn_heater": "Erlernte Heizstableistung verwenden",
+          "p1_time": "P1 Zeit / time",
+          "p2_time": "P2 Zeit / time",
+          "p1_target": "P1 Ziel / target (°C)",
+          "p2_target": "P2 Ziel / target (°C)",
+          "legacy_green": "Bisherige Messungen stammen vom selben Gerät im GREEN-Modus (einmalig bestätigen)",
+          "boost_next": "Folgebetriebsart nach BOOST (Generic)",
+          "nominal_wp_power": "Nennleistung Wärmepumpe elektrisch (W)",
+          "device_name": "Gerätename",
+          "quiet_start": "Nachtruhe Beginn",
+          "quiet_end": "Nachtruhe Ende",
+          "humidity": "Luftfeuchtigkeit (optional)",
+          "air_warning": "Lufttemperatur Vorwarnung (°C)",
+          "push_warnings": "Warnmeldungen zusätzlich per Push",
+          "push_maintenance": "Wartung zusätzlich per Push"
+        }
+      },
+      "nfc": {
+        "title": "NFC-Betriebsarten",
+        "description": "Tag-ID aus Einstellungen → Tags eintragen. Leere Felder deaktivieren die Zuordnung.",
+        "data": {
+          "green": "GREEN",
+          "auto": "AUTO",
+          "boost": "BOOST",
+          "p1": "P1",
+          "p2": "P2",
+          "p1_p2": "P1 + P2",
+          "off": "AUS"
+        }
+      }
+    },
+    "error": {
+      "thresholds": "Temperatur- und Leistungsgrenzwerte müssen in aufsteigender Reihenfolge liegen.",
+      "units": "Bitte vorhandene Sensoren mit W, kWh und °C auswählen.",
+      "phones": "Mindestens eine verfügbare mobile_app-Benachrichtigungsaktion auswählen.",
+      "hysteresis_target": "Ganzzahlige Werte; Solltemperatur minus Hysterese mindestens 5 °C.",
+      "nfc_duplicate": "Tag-IDs müssen eindeutig sein (max. 255 Zeichen).",
+      "duplicate_source": "Leistungs- oder Energiequelle bereits zugeordnet.",
+      "duplicate_name": "Gerätename bereits vergeben.",
+      "device_name_invalid": "Bitte einen Gerätenamen eingeben (1–100 Zeichen).",
+      "presence_required": "Anwesenheit für die Empfänger zuordnen.",
+      "migration_source_changed": "Zur Übernahme der Kalibrierung müssen Leistungs- und Energiequelle unverändert bleiben."
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "generic",
+  "label": "Generic",
+  "parameters": {},
+  "modes": [
+    "unknown",
+    "green",
+    "auto",
+    "boost",
+    "off"
+  ],
+  "boost_next": "unknown",
+  "calibration_fields": [],
+  "source": "User configuration",
+  "hardware_max_c": 75,
+  "maintenance": {},
+  "technical": {}
+}

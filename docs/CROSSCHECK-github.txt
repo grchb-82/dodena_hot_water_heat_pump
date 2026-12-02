@@ -1,0 +1,5 @@
+Baseline: 167 tests and 3 subtests passed.
+Repository build: 167 tests and 3 subtests passed.
+All 53 runtime Python modules byte-identical to source archive.
+Python AST, JSON, domain and alpha checks passed.
+Live HA/Marketplace test outstanding.

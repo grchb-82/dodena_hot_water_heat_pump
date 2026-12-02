@@ -1,0 +1,8 @@
+from .const import DOMAIN
+async def async_get_config_entry_diagnostics(hass,entry):
+    c=hass.data[DOMAIN][entry.entry_id];d=c.db.data
+    from .learning import provisional_details
+    from .profile_loader import scoped
+    from .quality import training_rows
+    active,early=provisional_details(training_rows(d,scoped(d['rows'],c.config['profile'])),scoped(d.get('references',[]),c.config['profile']),c.config['target']) if not c.model else (c.model,[])
+    return {'active_fit':active,'provisional_model_report':early,'version':'0.1.14','internal_models':d.get('internal_models',{}),'internal_models_error':d.get('internal_models_error'),'measurement_corrections':d.get('measurement_corrections',[])[-100:],'environment_stats':d.get('environment_stats',{}),'learning_active':d.get('enabled',True),'validations':{'wp':d.get('wp_validated',False),'cooling':d.get('loss_model',{}).get('validated',False),'heater':d.get('cop_model',{}).get('heater_validated',False),'combo':d.get('combo_validated',False)},'profile':c.profile['id'],'operation_mode':d.get('operation_mode'),'operation_origin':d.get('operation_origin'),'operation_history':[{k:v for k,v in r.items() if k!='device'} for r in d.get('operation_history',[])[-50:]],'nfc_modes':sorted(c.tags.mapping.values()),'combined_model':d.get('combined_model'),'cop_model':d.get('cop_model'),'maintenance_history':d.get('maintenance_history',[]),'observed_cycles':d.get('observed_cycles',[])[-20:], 'fault_history':d.get('fault_history',[])[-20:],'values':c.values,'model':c.model,'model_report':d.get('model_report',[]),'loss_model':d.get('loss_model',{}),'csv_skipped':d.get('import_skipped',0),'maintenance':d['maintenance'],'automatic_references':d.get('references',[]),'hysteresis_count':d.get('hysteresis_count',0)}

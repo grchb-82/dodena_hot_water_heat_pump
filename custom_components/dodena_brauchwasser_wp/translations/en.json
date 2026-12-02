@@ -1,0 +1,185 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Device profile",
+        "data": {
+          "profile": "Device model"
+        },
+        "description": "Select a profile. Existing settings and measurements are retained."
+      },
+      "presence": {
+        "title": "Presence per phone",
+        "description": "Select the person for each notification action."
+      },
+      "parameters": {
+        "title": "DODENA DHW heat pump",
+        "data": {
+          "power": "Power sensor (W)",
+          "energy": "Energy meter (kWh)",
+          "room": "Room temperature (°C)",
+          "supply": "Supply (read only)",
+          "person": "Presence",
+          "phones": "Push recipients (Companion App)",
+          "volume": "Tank volume (litres)",
+          "target": "Target temperature (°C, informational)",
+          "standby": "Standby maximum (W)",
+          "pump_min": "Heat pump minimum (W)",
+          "pump_max": "Heat pump maximum (W)",
+          "heater": "Heater minimum (W)",
+          "combo": "Combined minimum (W)",
+          "cold": "Critical room temperature (°C)",
+          "cool": "Room temperature warning (°C)",
+          "high_energy": "Daily energy warning (kWh)",
+          "long_run": "Heating duration warning (h)",
+          "hysteresis": "Switch-on hysteresis (K, assumption)",
+          "individual_presence": "Assign presence individually per recipient",
+          "profile": "Device profile",
+          "wp_limit": "Heat pump temperature limit (°C)",
+          "heater_limit": "Heater temperature limit (°C)",
+          "heater_power": "Heater power (W)",
+          "cop_initial": "Initial COP",
+          "air_min": "Minimum inlet air (°C)",
+          "air_max": "Maximum inlet air (°C)",
+          "time_w": "TIME_W (h)",
+          "frost_start": "Frost protection start (°C)",
+          "frost_stop": "Frost protection end (°C)",
+          "anti_target": "Anti-legionella target (°C)",
+          "learn_heater": "Use learned heater power",
+          "p1_time": "P1 Zeit / time",
+          "p2_time": "P2 Zeit / time",
+          "p1_target": "P1 Ziel / target (°C)",
+          "p2_target": "P2 Ziel / target (°C)",
+          "legacy_green": "Previous readings belong to the same physical device in GREEN mode (confirm once)",
+          "boost_next": "Mode after BOOST (Generic)",
+          "nominal_wp_power": "Nominal heat pump electric power (W)",
+          "device_name": "Device name",
+          "quiet_start": "Quiet hours start",
+          "quiet_end": "Quiet hours end",
+          "humidity": "Humidity (optional)",
+          "air_warning": "Air temperature warning (°C)",
+          "push_warnings": "Push warnings",
+          "push_maintenance": "Push maintenance reminders"
+        }
+      },
+      "nfc": {
+        "title": "NFC operating modes",
+        "description": "Enter tag IDs from Settings → Tags. Empty fields disable the mapping.",
+        "data": {
+          "green": "GREEN",
+          "auto": "AUTO",
+          "boost": "BOOST",
+          "p1": "P1",
+          "p2": "P2",
+          "p1_p2": "P1 + P2",
+          "off": "OFF"
+        }
+      }
+    },
+    "error": {
+      "thresholds": "Temperature and power thresholds must be in increasing order.",
+      "units": "Select existing sensors with W, kWh and °C.",
+      "phones": "Select at least one available mobile_app notification action.",
+      "hysteresis_target": "Whole numbers; target minus hysteresis must be at least 5 °C.",
+      "nfc_duplicate": "Tag IDs must be unique (max 255 characters).",
+      "duplicate_source": "Power or energy source already assigned.",
+      "duplicate_name": "Device name already used.",
+      "device_name_invalid": "Enter a device name (1–100 characters).",
+      "presence_required": "Assign recipient presence.",
+      "migration_source_changed": "Power and energy sources must stay unchanged when migrating calibration."
+    },
+    "abort": {
+      "single_instance_allowed": "Only one instance allowed."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Device profile",
+        "data": {
+          "profile": "Device model"
+        },
+        "description": "Select a profile. Existing settings and measurements are retained."
+      },
+      "presence": {
+        "title": "Presence per phone",
+        "description": "Select the person for each notification action."
+      },
+      "parameters": {
+        "title": "DODENA DHW heat pump",
+        "data": {
+          "power": "Power sensor (W)",
+          "energy": "Energy meter (kWh)",
+          "room": "Room temperature (°C)",
+          "supply": "Supply (read only)",
+          "person": "Presence",
+          "phones": "Push recipients (Companion App)",
+          "volume": "Tank volume (litres)",
+          "target": "Target temperature (°C, informational)",
+          "standby": "Standby maximum (W)",
+          "pump_min": "Heat pump minimum (W)",
+          "pump_max": "Heat pump maximum (W)",
+          "heater": "Heater minimum (W)",
+          "combo": "Combined minimum (W)",
+          "cold": "Critical room temperature (°C)",
+          "cool": "Room temperature warning (°C)",
+          "high_energy": "Daily energy warning (kWh)",
+          "long_run": "Heating duration warning (h)",
+          "hysteresis": "Switch-on hysteresis (K, assumption)",
+          "individual_presence": "Assign presence individually per recipient",
+          "profile": "Device profile",
+          "wp_limit": "Heat pump temperature limit (°C)",
+          "heater_limit": "Heater temperature limit (°C)",
+          "heater_power": "Heater power (W)",
+          "cop_initial": "Initial COP",
+          "air_min": "Minimum inlet air (°C)",
+          "air_max": "Maximum inlet air (°C)",
+          "time_w": "TIME_W (h)",
+          "frost_start": "Frost protection start (°C)",
+          "frost_stop": "Frost protection end (°C)",
+          "anti_target": "Anti-legionella target (°C)",
+          "learn_heater": "Use learned heater power",
+          "p1_time": "P1 Zeit / time",
+          "p2_time": "P2 Zeit / time",
+          "p1_target": "P1 Ziel / target (°C)",
+          "p2_target": "P2 Ziel / target (°C)",
+          "legacy_green": "Previous readings belong to the same physical device in GREEN mode (confirm once)",
+          "boost_next": "Mode after BOOST (Generic)",
+          "nominal_wp_power": "Nominal heat pump electric power (W)",
+          "device_name": "Device name",
+          "quiet_start": "Quiet hours start",
+          "quiet_end": "Quiet hours end",
+          "humidity": "Humidity (optional)",
+          "air_warning": "Air temperature warning (°C)",
+          "push_warnings": "Push warnings",
+          "push_maintenance": "Push maintenance reminders"
+        }
+      },
+      "nfc": {
+        "title": "NFC operating modes",
+        "description": "Enter tag IDs from Settings → Tags. Empty fields disable the mapping.",
+        "data": {
+          "green": "GREEN",
+          "auto": "AUTO",
+          "boost": "BOOST",
+          "p1": "P1",
+          "p2": "P2",
+          "p1_p2": "P1 + P2",
+          "off": "OFF"
+        }
+      }
+    },
+    "error": {
+      "thresholds": "Temperature and power thresholds must be in increasing order.",
+      "units": "Select existing sensors with W, kWh and °C.",
+      "phones": "Select at least one available mobile_app notification action.",
+      "hysteresis_target": "Whole numbers; target minus hysteresis must be at least 5 °C.",
+      "nfc_duplicate": "Tag IDs must be unique (max 255 characters).",
+      "duplicate_source": "Power or energy source already assigned.",
+      "duplicate_name": "Device name already used.",
+      "device_name_invalid": "Enter a device name (1–100 characters).",
+      "presence_required": "Assign recipient presence.",
+      "migration_source_changed": "Power and energy sources must stay unchanged when migrating calibration."
+    }
+  }
+}

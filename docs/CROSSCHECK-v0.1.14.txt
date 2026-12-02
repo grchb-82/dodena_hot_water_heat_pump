@@ -1,0 +1,10 @@
+V0.1.14
+Baseline V0.1.13: 153/153 tests passed.
+Initial regression: one old card ordering assertion failed; updated for new order.
+Final test run: 167/167 passed, including registry cleanup and dashboard export in HA stubs.
+Python syntax/compilation and JSON validation passed.
+Old integration files: 62, byte-identical: 53.
+Changed: button.py, calibration_card.py, coordinator.py, diagnostics.py, entity.py, manifest.json, number.py, sensor.py, switch.py
+Added: dashboard_cards.py, uncertainty.py
+Removed source files: none.
+Live HA/frontend verification pending.

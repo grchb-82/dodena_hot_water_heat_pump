@@ -1,0 +1,145 @@
+{
+  "schema_version": 1,
+  "id": "ariston_nuos_primo_100",
+  "label": "Ariston NUOS PRIMO 100",
+  "parameters": {
+    "volume": 100,
+    "wp_limit": 55,
+    "heater_limit": 65,
+    "heater_power": 1200,
+    "cop_initial": 2.17,
+    "air_min": 10,
+    "air_max": 40,
+    "time_w": 8,
+    "frost_start": 5,
+    "frost_stop": 16,
+    "anti_target": 65
+  },
+  "modes": [
+    "green",
+    "auto",
+    "boost",
+    "p1",
+    "p2",
+    "p1_p2",
+    "off"
+  ],
+  "boost_next": "auto",
+  "calibration_fields": [
+    "display",
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5"
+  ],
+  "source": "Ariston manual section 2.5, 7, 8; brochure pages 7–8. COP values use documented test conditions.",
+  "hardware_max_c": 75,
+  "maintenance": {
+    "anode": 730,
+    "verdampfer": 365,
+    "entkalkung": 365
+  },
+  "technical": {
+    "nominal_wp_w": 250,
+    "nominal_thermal_w": 750,
+    "airflow_m3_h": 170,
+    "min_room_m3": 20,
+    "standby_kwh_day": 0.5,
+    "cop_en16147_manual": 2.17,
+    "cop_en16147_brochure": 2.45,
+    "cop_en255_3": 3.0,
+    "manual_heatup_min": 396,
+    "manual_heatup_kwh": 1.571,
+    "max_wp_electric_w": 350,
+    "max_total_w": 1550,
+    "mixed_water_40_l": 117,
+    "insulation_mm": 31,
+    "product_number": "3623239"
+  },
+  "sources": [
+    {
+      "url": "https://heizlando.de/media/5a/c6/b3/1710517862/ariston-nuos-primo-80-bedienungsanleitung.pdf",
+      "sections": "2.5, 7.3–7.11, 8.2",
+      "note": "COP 20 °C air, RH 37%, 10 °C inlet water, target 55 °C."
+    },
+    {
+      "url": "https://media.hornbach.de/hb/technicaldatasheet/as.46584536.pdf",
+      "pages": "7–8",
+      "note": "Different COP test conditions: 20 °C air, 10–54 °C water."
+    }
+  ],
+  "fault_codes": {
+    "E1": {
+      "meaning": "Erhitzung ohne Wasser im Speicher",
+      "action": "Gerät nicht weiter betreiben; Fachkundendienst verständigen."
+    },
+    "E2": {
+      "meaning": "Übertemperatur im Speicher",
+      "action": "Gerät nicht weiter betreiben; Fachkundendienst verständigen."
+    },
+    "E4": {
+      "meaning": "Störung der Heizstabfühler",
+      "action": "Anzeige dokumentieren und Fachkundendienst prüfen lassen. Keine automatischen Schaltaktionen."
+    },
+    "E5": {
+      "meaning": "Zu große Differenz zwischen Heizstabfühlern",
+      "action": "Anzeige dokumentieren und Fachkundendienst prüfen lassen. Keine automatischen Schaltaktionen."
+    },
+    "H2": {
+      "meaning": "Niederdruck im Kältekreis oder Lüfterstörung",
+      "action": "Anzeige dokumentieren und Fachkundendienst prüfen lassen. Keine automatischen Schaltaktionen."
+    },
+    "H3": {
+      "meaning": "Kompressor, Kältemittelkreis oder Verdampferfühler",
+      "action": "Anzeige dokumentieren und Fachkundendienst prüfen lassen. Keine automatischen Schaltaktionen."
+    },
+    "H4": {
+      "meaning": "Verdampfer / Luftstrom blockiert",
+      "action": "Anzeige dokumentieren und Fachkundendienst prüfen lassen. Keine automatischen Schaltaktionen."
+    },
+    "H5": {
+      "meaning": "Lüfter oder Verdampferfühler",
+      "action": "Anzeige dokumentieren und Fachkundendienst prüfen lassen. Keine automatischen Schaltaktionen."
+    },
+    "H6": {
+      "meaning": "Ansaugluftfühler",
+      "action": "Anzeige dokumentieren und Fachkundendienst prüfen lassen. Keine automatischen Schaltaktionen."
+    },
+    "H7": {
+      "meaning": "Verdampferfühler",
+      "action": "Anzeige dokumentieren und Fachkundendienst prüfen lassen. Keine automatischen Schaltaktionen."
+    },
+    "H8": {
+      "meaning": "Warmwasserfühler",
+      "action": "Anzeige dokumentieren und Fachkundendienst prüfen lassen. Keine automatischen Schaltaktionen."
+    },
+    "F1": {
+      "meaning": "Elektronikstörung",
+      "action": "Anzeige dokumentieren und Fachkundendienst prüfen lassen. Keine automatischen Schaltaktionen."
+    },
+    "F2": {
+      "meaning": "Zu häufige Ein-/Ausschaltungen",
+      "action": "Anzeige dokumentieren und Fachkundendienst prüfen lassen. Keine automatischen Schaltaktionen."
+    },
+    "F3": {
+      "meaning": "Kommunikation zwischen Elektronik und Bedienfeld",
+      "action": "Anzeige dokumentieren und Fachkundendienst prüfen lassen. Keine automatischen Schaltaktionen."
+    }
+  },
+  "maintenance_events": [
+    "flanschdichtung",
+    "speicherspuelung"
+  ],
+  "anti_legionella": {
+    "target_c": 65,
+    "interval_days": 30,
+    "first_days": 3,
+    "hold_min": 15
+  },
+  "learning_days": 8,
+  "frost_protection": {
+    "start_c": 5,
+    "stop_c": 16
+  }
+}
