@@ -124,6 +124,8 @@ def cooling_intervals(rows, field, reasons=None):
                 note(b,'capture_not_eligible');a=None;continue
             if a is None:
                 note(b,'first_eligible_measurement_in_session');a=b;continue
+            if a.get('physical_cycle') and b.get('physical_cycle') and a['physical_cycle']!=b['physical_cycle']:
+                note(b,'physical_cycle_changed');a=b;continue
             if b.get('no_draw') is not True:
                 note(b,'no_draw_not_confirmed');a=b;continue
             ta,ia,t1=cooling_point(a,field)
@@ -140,7 +142,7 @@ def cooling_intervals(rows, field, reasons=None):
                 note(b,'temperature_drop_too_small');continue
             decay=math.log((t1-room)/(t2-room))/hours
             if math.isfinite(decay) and 0<decay<=1:
-                samples.append({'session':session,'start':a['time'],'end':b['time'],'hours':hours,'room':room,'t1':t1,'t2':t2,'decay_per_hour':decay,'rate_k_h':(t1-t2)/hours,'start_capture_ts':ta,'end_capture_ts':tb})
+                samples.append({'session':session,'physical_cycle':b.get('physical_cycle') or a.get('physical_cycle') or 'cooling:'+session,'start':a['time'],'end':b['time'],'hours':hours,'room':room,'t1':t1,'t2':t2,'decay_per_hour':decay,'rate_k_h':(t1-t2)/hours,'start_capture_ts':ta,'end_capture_ts':tb})
                 note(b,'cooling_interval_eligible')
             else:note(b,'decay_outside_model_range')
             a=b
@@ -150,9 +152,9 @@ def cooling_intervals(rows, field, reasons=None):
 def cooling(rows, field, volume):
     """Learn apparent probe decay, not a tank-wide UA. Stratification may dominate."""
     samples=cooling_intervals(rows,field)
-    cycles={r['session'] for r in samples}; errors=[]
+    cycles={r['physical_cycle'] for r in samples}; errors=[]
     for s in samples:
-        other=[x['decay_per_hour'] for x in samples if x['session']!=s['session']]
+        other=[x['decay_per_hour'] for x in samples if x['physical_cycle']!=s['physical_cycle']]
         if other:
             predicted=s['room']+(s['t1']-s['room'])*math.exp(-median(other)*s['hours'])
             errors.append(abs(predicted-s['t2']))

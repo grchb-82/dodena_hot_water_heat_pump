@@ -1,4 +1,4 @@
-# DODENA Hot Water Heat Pump – 0.1.15
+# DODENA Hot Water Heat Pump – 0.1.16
 
 ![DODENA Hot Water Heat Pump](custom_components/dodena_brauchwasser_wp/brand/icon.png)
 
@@ -38,11 +38,19 @@ Der Diagnosesensor „Letzte Kalibrierung · Lernstatus“ zeigt den konkreten L
 
 Bei Ariston sind die internen Abkühlkurven auch relativ zum Sitzungsbeginn verfügbar. Neue Diagramme und Einstellungen werden beim erneuten Dashboard-Kartenexport eingebunden.
 
+## Zykluskontinuität und Modellvergleich
+
+Ein Neustart beendet einen physisch plausibel fortgesetzten Heiz- oder Abkühlzyklus nicht automatisch. Die Integration speichert Zyklus-ID, Beginn, beobachtete Betriebsdauer und Beobachtungslücken. Die Fortsetzung wird anhand des Betriebszustands, der Energiezählerdaten und der Zeitlücke bewertet (maximal sechs Stunden). Bei widersprüchlichen Daten wird kein durchgängiger physischer Zyklus unterstellt. Nicht überprüfbare Lernabschnitte werden getrennt; die bestehende kurzzeitige Abkühlfortsetzung ist nur mit plausiblen Beobachtungs- und Energiedaten möglich. Beobachtete Laufzeit ist nicht gleich der seit Zyklusbeginn vergangenen Zeit. Bei der erstmaligen Übernahme älterer Daten kann der bekannte Zyklusbeginn lediglich eine Untergrenze der Dauer darstellen.
+
+Die Diagnoseentitäten für Betriebszyklus, Modellvergleich und Temperaturschichtung liefern zusätzliche Attribute. Fehlerstatistiken sind nach Betriebszustand, Temperaturbereich, stabiler Laufzeit und Modellversion aufgeschlüsselt. Automatische Heizendereferenzen mit überlappenden Leistungswerten werden zur Prüfung markiert, nicht automatisch als falsch verworfen.
+
+Experimentelle Energie-, Leistungs-, Hybrid-, Laufzeit- und L3-Vorhersagen werden ausschließlich diagnostisch ausgewertet. Sie werden vor der Kalibrierung erfasst und mit dem tatsächlichen Messwert verglichen. Datengetriebene Kandidaten benötigen mehrere unabhängige Zyklen und ausreichende Messwertabdeckung. Energiegestützte Vergleiche erfordern eine gültige Beobachtung und bestätigte Entnahmefreiheit. Fehlende historische Vorhersagen werden nicht nachträglich als unabhängige Validierung ausgegeben.
+
 ## Grenzen
 
 Die Betriebsart ist virtuell; sie steuert die Wärmepumpe nicht. Die geschätzte Temperatur ist kein Sicherheits- oder Hygienesensor. Nicht jede Wasserentnahme ist erkennbar. Modellfehler und Heizdauer sind keine garantierten Werte. Die lokale Testsuite ersetzt keinen Live-Test in Home Assistant oder Marketplace.
 
-[Release Notes (English)](docs/RELEASE_NOTES_v0.1.15.md) · [Änderungsprotokoll](CHANGELOG.md) · [Ausführliche deutsche Dokumentation und Versionshistorie](docs/README.de.history.md) · [English](docs/README.en.md)
+[Release Notes (English)](docs/RELEASE_NOTES_v0.1.16.md) · [Änderungsprotokoll](CHANGELOG.md) · [Ausführliche deutsche Dokumentation und Versionshistorie](docs/README.de.history.md) · [English](docs/README.en.md)
 
 ## Lizenz
 

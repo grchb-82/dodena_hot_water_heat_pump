@@ -73,6 +73,7 @@ LABELS = {
     'eligible_wp':'Für WP-Modell geeignet',
     'provisional_only':'Nur vorläufige Kennlinie',
     'no_cooling_session':'Keine Abkühlsitzung',
+    'physical_cycle_changed':'Physischer Zyklus gewechselt',
     'first_eligible_measurement_in_session':'Erste geeignete Messung der Sitzung',
     'no_draw_not_confirmed':'Entnahmefreiheit nicht bestätigt',
     'no_draw_not_confirmed_or_first_measurement':'Keine bestätigte Entnahmefreiheit',

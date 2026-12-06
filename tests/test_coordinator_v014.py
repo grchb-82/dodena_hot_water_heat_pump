@@ -307,7 +307,7 @@ class Smoke(unittest.IsolatedAsyncioTestCase):
                 with patch.object(coordinator,'confirm_scan',new_callable=AsyncMock) as confirmation:
                     await asyncio.gather(c7.on_tag(tag),c8.on_tag(tag));confirmation.assert_awaited_once_with(c8,'scanner','auto')
                 self.assertEqual(c7.db.data['operation_mode'],'green');self.assertEqual(c8.db.data['operation_mode'],'auto')
-                self.assertEqual(c8.db.data['rows'][-1]['estimate_version'],'0.1.15');self.assertEqual(c8.values['vorhersage_anzahl'],1)
+                self.assertEqual(c8.db.data['rows'][-1]['estimate_version'],'0.1.16');self.assertEqual(c8.values['vorhersage_anzahl'],1)
                 # V0.1.13: actual per-instance correction button, CSV, persistence and short restart.
                 buttons=[];await importlib.import_module(DOMAIN+'.button').async_setup_entry(hass,second,buttons.extend)
                 correction=next(e for e in buttons if e.key=='confirm_last_no_draw')
@@ -348,5 +348,39 @@ class Smoke(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(exported),9);ref=next(r for r in exported if r['source']=='automatic_end');self.assertEqual(ref['profile_original'],'generic');self.assertEqual(ref['weight'],'1.0')
                 await repair.stop();r2=coordinator.Core(hass,repair_entry);r2.db.store.data=copy.deepcopy(repair.db.store.data);await r2.start()
                 self.assertEqual(r2.db.data['references'],repair.db.data['references']);self.assertEqual(r2.values['modell_fitbereich'],'201–281 W');self.assertEqual(len(r2.db.data['rows']),8);await r2.stop()
+                # V0.1.16: real coordinator paths for long standby/heat restarts,
+                # startup sensor availability, observed runtime, and physical changes.
+                cycle_entry=types.SimpleNamespace(entry_id='cycle-check',data={**config,'isolated_csv':True},options={})
+                states[config['power']]=state(0,'W');states[config['energy']]=state(300,'kWh');states[config['room']]=state(12,'°C');states[config['supply']]=state('on')
+                cc=coordinator.Core(hass,cycle_entry);await cc.start();await cc.manual_measurement(54)
+                cid=cc.physical_cycle['id'];segment=cc.cooling.session
+                await cc.stop();clock.value+=timedelta(minutes=30)
+                cc2=coordinator.Core(hass,cycle_entry);cc2.db.store.data=copy.deepcopy(cc.db.store.data);await cc2.start()
+                self.assertEqual(cc2.physical_cycle['id'],cid);self.assertNotEqual(cc2.cooling.session,segment)
+                self.assertIsNone(cc2.cooling.last_measurement);self.assertFalse(cc2.no_draw_available(clock.value));self.assertEqual(cc2.physical_cycle['gap_seconds'],1800)
+                self.assertEqual(cc2.db.data.get('cooling_session_ends',[]),cc.db.data.get('cooling_session_ends',[]))
+                self.assertEqual(cc2.values['betriebszyklus_status'],'Plausibel fortgesetzt')
+                clock.value+=timedelta(seconds=30);states[config['power']]=state(240,'W');await cc2.update()
+                heat_id=cc2.physical_cycle['id'];heat_start=cc2.heat_start;pump_start=cc2.cycle_start
+                for i in range(10):
+                    clock.value+=timedelta(seconds=30);states[config['energy']]=state(300+(i+1)*.002,'kWh');await cc2.update()
+                await cc2.manual_measurement(40)
+                observed=cc2.physical_cycle['observed_pump_seconds'];stats=cc2.db.data['periods']['tag']['cycles'];raw_rows=copy.deepcopy(cc2.db.data['rows']);await cc2.stop()
+                clock.value+=timedelta(seconds=120);states[config['energy']]=state(300.028,'kWh')
+                cc3=coordinator.Core(hass,cycle_entry);cc3.db.store.data=copy.deepcopy(cc2.db.store.data);await cc3.start()
+                self.assertEqual(cc3.physical_cycle['id'],heat_id);self.assertEqual(cc3.heat_start,heat_start);self.assertEqual(cc3.cycle_start,pump_start)
+                self.assertEqual(cc3.physical_cycle['observed_pump_seconds'],observed);self.assertEqual(cc3.pauses.stable_runtime(clock.value.timestamp()),0)
+                self.assertFalse(cc3.db.data['heat_interval']['valid']);self.assertEqual(cc3.db.data['periods']['tag']['cycles'],stats);self.assertEqual(cc3.db.data['rows'],raw_rows)
+                self.assertTrue(cc3.performance.cycle['observation_gap']);await cc3.stop()
+                clock.value+=timedelta(seconds=120);states[config['power']]=state('unavailable','W');states[config['energy']]=state(300.036,'kWh')
+                cc4=coordinator.Core(hass,cycle_entry);cc4.db.store.data=copy.deepcopy(cc3.db.store.data);await cc4.start()
+                self.assertIsNotNone(cc4.pending_cycle);self.assertEqual(cc4.values['betriebszyklus_status'],'Warte auf Eingangsdaten')
+                clock.value+=timedelta(seconds=30);states[config['power']]=state(240,'W');states[config['energy']]=state(300.038,'kWh');await cc4.update()
+                self.assertIsNone(cc4.pending_cycle);self.assertEqual(cc4.physical_cycle['id'],heat_id);self.assertEqual(cc4.cycle_start,pump_start);self.assertEqual(cc4.heat_start,heat_start)
+                self.assertEqual(cc4.physical_cycle['observed_pump_seconds'],observed);self.assertEqual(cc4.db.data['periods']['tag']['cycles'],stats)
+                await cc4.stop();clock.value+=timedelta(seconds=30);states[config['power']]=state(0,'W')
+                cc5=coordinator.Core(hass,cycle_entry);cc5.db.store.data=copy.deepcopy(cc4.db.store.data);await cc5.start()
+                self.assertNotEqual(cc5.physical_cycle['id'],heat_id);self.assertEqual(cc5.physical_cycle['phase'],'cooling');await cc5.stop()
+
                 self.assertTrue(all(call.args[0] in ('persistent_notification','notify') for call in hass.services.async_call.call_args_list))
             finally:storage.Store=old_store

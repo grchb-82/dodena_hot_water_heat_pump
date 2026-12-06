@@ -3,7 +3,7 @@ from .entity import Base
 from .const import DOMAIN
 from .model import numeric
 from .extended_calibration import LABELS,LIMITS
-from .entity_visibility import retire
+from .entity_visibility import retire, configuration_category
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 from homeassistant.helpers.entity import EntityCategory
@@ -81,6 +81,7 @@ class ModelSetting(Base,NumberEntity):
 
 async def async_setup_entry(hass,entry,async_add_entities):
     c=hass.data[DOMAIN][entry.entry_id]
+    configuration_category(hass,entry,'number',('calibration_interval_heating','calibration_interval_cooling'),EntityCategory.CONFIG)
     extended=bool(c.profile['calibration_fields'])
     if extended:retire(hass,entry,'number',('manual_temperature',))
     manual=[] if extended else [ManualTemperature(c,'manual_temperature','Manuelle Wassertemperatur','mdi:thermometer')]

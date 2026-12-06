@@ -21,6 +21,8 @@ from .thermal import observe
 from .learning import train_report, provisional, early_valid
 from .cooling import Cooling, learn_loss, loss_values
 from .cooling_resume import checkpoint, restore
+from . import cycle_continuity as cycles
+from . import model_comparison as comparison
 from .measurement_correction import confirm
 from .internal_models import train as train_internal
 from .reference import References, learn_hysteresis
@@ -44,6 +46,7 @@ class Core:
     def __init__(self,hass,entry):
         self.hass=hass; self.entry=entry; self.config=resolve(DEFAULTS,entry.data,entry.options); self.profile=profile_for(self.config["profile"]); self.extended_draft={}; self.extended_text={}; self.extended_errors={}; self.extended_context={}; self.capture_generation=0; self.calibration_report={}; self.heater_since=None
         self.db=Database(hass,entry); self.lock=asyncio.Lock(); self.unsubs=[]; self.closed=False
+        self.physical_cycle=None; self.pending_cycle=None
         self.current=None; self.cycle_start=None; self.heat_start=None; self.home=False; self.model=None; self.values={}; self.warnings={}; self.since={}; self.last_save=0
         self.signal=f'{DOMAIN}_{entry.entry_id}'; self.notifications=Notifications(self); self.tags=TagRouter(self.config.get("nfc_tags",{}),self.profile["modes"])
         self.performance=Performance(); self.maintenance_intervals={**MAINTENANCE,**self.profile.get("maintenance",{})}; self.maintenance_events=self.profile.get("maintenance_events",[]); self.pauses=CompressorPauses(); self.cooling=Cooling(); self.references=References(); self.start_context=None; self.csv_dirty=True; self.csv_error=None; self.last_export_attempt=0
@@ -65,7 +68,14 @@ class Core:
         humidity=numeric(self.read('humidity','%')); humidity=humidity if humidity is not None and 0<=humidity<=100 else None
         return dict(humidity=humidity,ts=now.timestamp(),keys=keys(now),power=p,energy=e,room=room,supply=supply,mode=mode,wp_power=wp,heater_power=he,heater_nominal=heater,wp_expected=expected)
     async def start(self):
-        await self.db.load(); apply_saved(self.config,self.db.data); self.db.data.pop('confirmed_end_ts',None); self.db.data.pop('boost_pending',None); self.db.data.pop('boost_seen_heating',None); self.db.data["heat_interval"]={"valid":False,"wp":0.,"heater":0.,"loss":0.}; self.model=self.db.data.get("validated_model"); await self.import_data(); now=dt_util.now(); self.current=self.snapshot(now); environment_sample(self.db.data,None,self.current,self.config,False); self.home=bool(self.present_phones()); init_stats(self.db.data,now)
+        await self.db.load(); apply_saved(self.config,self.db.data)
+        # Before updating the energy baseline, recover known pre-release phase metadata.
+        if not self.db.data.get('cycle_checkpoint_initialized'):
+            if 'cycle_checkpoint' not in self.db.data:
+                legacy=cycles.legacy_heating_checkpoint(self.db.data,self.config)
+                if legacy:self.db.data['cycle_checkpoint']=legacy
+            self.db.data['cycle_checkpoint_initialized']=True
+        self.db.data.pop('confirmed_end_ts',None); self.db.data.pop('boost_pending',None); self.db.data.pop('boost_seen_heating',None); self.db.data["heat_interval"]={"valid":False,"wp":0.,"heater":0.,"loss":0.}; self.model=self.db.data.get("validated_model"); await self.import_data(); now=dt_util.now(); self.current=self.snapshot(now); environment_sample(self.db.data,None,self.current,self.config,False); self.home=bool(self.present_phones()); init_stats(self.db.data,now)
         baseline=self.db.data.get('energy_baseline')
         if baseline and self.current['energy'] is not None and self.current['energy']>=baseline['energy']:
             for i,period in enumerate(('tag','woche','monat','jahr')):
@@ -74,16 +84,66 @@ class Core:
         await self.db.save()
         if self.current['mode'] in ('Waermepumpe','Kombibetrieb'): self.cycle_start=now.timestamp()
         if self.current['mode'] in ('Waermepumpe','Heizstab','Kombibetrieb'): self.heat_start=now.timestamp()
-        self.pauses.sample(self.db.data,None,self.current,now); self.restore_cooling(); self.refresh(now); await self.db.save()
+        self.pauses.sample(self.db.data,None,self.current,now); self.restore_physical_cycle(); self.restore_cooling(); self.refresh(now); await self.db.save()
         self.unsubs.append(async_track_state_change_event(self.hass,list(dict.fromkeys(x for x in [self.config[k] for k in ('power','energy','room','humidity','supply','person')]+list(self.config.get('recipient_presence',{}).values()) if x)),self.on_state))
         self.unsubs.append(async_track_time_interval(self.hass,self.on_tick,timedelta(seconds=30)))
         self.unsubs.append(self.hass.bus.async_listen('mobile_app_notification_action',self.on_reply))
         self.unsubs.append(self.hass.bus.async_listen('tag_scanned',self.on_tag))
+    def restore_physical_cycle(self):
+        d=self.db.data
+        saved=d.get('cycle_checkpoint') or cycles.legacy_cooling_checkpoint(d.get('cooling_checkpoint'))
+        self.pending_cycle=saved
+        self.resume_physical_cycle()
+        if self.pending_cycle is not None:
+            d['cycle_checkpoint']=self.pending_cycle
+        else:
+            self.update_physical_cycle()
+
+    def resume_physical_cycle(self):
+        saved=self.pending_cycle
+        if saved is None:return False
+        reason,cycle=cycles.check_resume(saved,self.current,self.config)
+        if reason=='awaiting_inputs':return False
+        self.pending_cycle=None
+        cycles.note(self.db.data,reason,self.current,cycle,saved)
+        if cycle is None:return False
+        self.physical_cycle=cycle
+        if cycle['phase']=='heating':
+            self.heat_start=cycle['start']; self.cycle_start=cycle.get('pump_start')
+            self.performance.cycle=cycles.performance_checkpoint(saved,self.config['profile'])
+            if cycle.pop('resumed_pause',False):
+                self.pauses.active=True; self.pauses.started=self.current['ts']
+                self.pauses.standby_since=self.current['ts'] if self.current['mode']=='Standby' else None
+                self.current['compressor_pause']=True
+        return True
+
+    def update_physical_cycle(self,old=None):
+        # Preserve a known checkpoint while sensor startup/availability is unresolved.
+        if self.pending_cycle is None and self.physical_cycle is not None and old is not None:
+            gap=self.current['ts']-old['ts']
+            missing=self.current['mode'] in ('Unbekannt','Unklar') and not self.pauses.active
+            if missing or not 0<=gap<=90:
+                self.pending_cycle=self.db.data.get('cycle_checkpoint'); self.physical_cycle=None
+        if self.pending_cycle is not None:
+            if self.resume_physical_cycle():
+                cycles.save_checkpoint(self.db.data,self.physical_cycle,self.current,self.config,self.performance.cycle)
+                return
+            if self.pending_cycle is not None:return
+        kind=cycles.phase(self.current,self.pauses.active)
+        if kind is None:
+            self.physical_cycle=None
+        elif self.physical_cycle is None or self.physical_cycle['phase']!=kind:
+            self.physical_cycle=cycles.new_cycle(self.current,kind,self.cycle_start)
+        else:
+            cycles.observed_time(self.physical_cycle,old,self.current,self.pauses.active)
+            if kind=='heating':self.physical_cycle['pump_start']=self.cycle_start
+        cycles.save_checkpoint(self.db.data,self.physical_cycle,self.current,self.config,self.performance.cycle)
+
     def restore_cooling(self):
         d=self.db.data
         saved=d.get('cooling_checkpoint')
         if not restore(self.cooling,saved,self.current,self.config,d['rows']):
-            if isinstance(saved,dict) and saved.get('session'):
+            if isinstance(saved,dict) and saved.get('session') and not (self.physical_cycle and self.physical_cycle.get('status')=='plausible_after_gap') and self.pending_cycle is None:
                 session_end(d,saved['session'],saved.get('snapshot'),self.current,restore_failure(saved,self.current,self.config))
             self.cooling.sample(None,self.current,None,self.config['target'],self.config['hysteresis'])
         self.checkpoint_cooling()
@@ -113,7 +173,7 @@ class Core:
             else:
                 archive=d.setdefault('profile_models',{}); archive[prior]={'validated':self.model,'combined':d.get('combined_model')}
                 saved=archive.get(scope,{}); self.model=saved.get('validated'); d['validated_model']=self.model; d['combined_model']=saved.get('combined');d.pop('thermal',None);d.pop('last_temperature_estimate',None);d.pop('confirmed_end_ts',None)
-                for key in ('wp_validated','combo_validated','loss_model','cop_model','model_report','combined_report','internal_models','internal_models_error'):d.pop(key,None)
+                for key in ('wp_validated','combo_validated','loss_model','cop_model','model_report','combined_report','internal_models','internal_models_error','comparison_models','comparison_report','comparison_error'):d.pop(key,None)
         d['model_profile']=scope
         await self.retrain(); await self.db.save(); self.csv_dirty=True; await self.export_data()
     async def retrain(self):
@@ -122,6 +182,12 @@ class Core:
         except Exception:
             self.calibration_report={}
             _LOG.exception('Calibration diagnostics failed')
+        try:
+            self.db.data['comparison_report']=await self.hass.async_add_executor_job(comparison.report,scoped(self.db.data['rows'],self.config['profile']),scoped(self.db.data.get('references',[]),self.config['profile']))
+            self.db.data.pop('comparison_error',None)
+        except Exception as exc:
+            self.db.data['comparison_error']=type(exc).__name__
+            _LOG.exception('Model comparison diagnostics failed')
         if not self.db.data.get('enabled',True):
             rows=training_rows(self.db.data,scoped(self.db.data['rows'],self.config['profile']))
             target=min(self.config['target'],self.config['wp_limit'])
@@ -154,8 +220,17 @@ class Core:
                 _LOG.exception('Internal parallel model training failed; primary model retained')
         else:
             self.db.data.pop('internal_models',None);self.db.data.pop('internal_models_error',None)
+        try:
+            self.db.data['comparison_models']=await self.hass.async_add_executor_job(comparison.fit_candidates,rows,dict(self.config))
+        except Exception as exc:
+            self.db.data['comparison_error']=type(exc).__name__
+            _LOG.exception('Parallel candidate fit failed')
     async def export_data(self):
         self.last_export_attempt=dt_util.now().timestamp()
+        try:
+            self.db.data.setdefault('comparison_report',{})['references']=await self.hass.async_add_executor_job(comparison.reference_review,scoped(self.db.data['rows'],self.config['profile']),scoped(self.db.data.get('references',[]),self.config['profile']))
+        except Exception:
+            _LOG.exception('Automatic reference review failed')
         path=self.hass.config.path(paths(self.entry)[1])
         try:
             await self.hass.async_add_executor_job(export,path,list(self.db.data['rows']),list(self.db.data.get('references',[])),dict(self.config))
@@ -259,6 +334,7 @@ class Core:
         if mode in ('Waermepumpe','Heizstab','Kombibetrieb') or self.pauses.active:
             if self.heat_start is None:self.heat_start=now.timestamp()
         else:self.heat_start=None
+        self.update_physical_cycle(old)
         previous_operation=self.db.data.get("operation_mode","unknown")
         update_operation(self.db.data,self.config,old,self.current,now,estimate,self.pauses.active)
         history(self.db.data,previous_operation,self.db.data.get("operation_mode","unknown"),self.db.data.get("operation_origin"),now)
@@ -279,13 +355,14 @@ class Core:
                 await self.db.save(); self.last_save=now.timestamp()
     def runtime(self,now):return max(0,now.timestamp()-self.cycle_start) if self.cycle_start is not None else -1
     def no_draw_available(self,now):
+        if self.pauses.active or self.pending_cycle is not None:return False
         return bool((self.db.data.get('rows') and self.db.data.get('heat_interval',{}).get('valid') and self.current['mode'] in HEAT) or (self.cooling.session and self.cooling.last_measurement) or (self.start_context and self.start_context.get('previous_measurement') and 0<=self.runtime(now)<=120))
     async def record(self,t,now,request,device,request_cycle,no_draw=False,extended=None):
         s=self.current; d=self.db.data
         before,before_quality,before_uncertainty,_=observe(d,scoped(d['rows'],self.config['profile']),self.model,s,self.pauses.stable_runtime(now.timestamp()),self.config)
         active=self.model or provisional(training_rows(d,scoped(d['rows'],self.config['profile'])),scoped(d.get('references',[]),self.config['profile']),self.config['target'])
         row=dict(time=now.isoformat(),water=t,power=s['power'],room=s['room'],mode=s['mode'],runtime=self.runtime(now),request=request,device=device,usable=s['mode']=='Waermepumpe' and request_cycle==self.cycle_start and s['power'] is not None and s['room'] is not None,estimate_before=before,error_before=round(before-t,2),model_type=active.get('type','Linear'),source='manual' if device=='manuell in HA' else 'push')
-        row.update(estimate_version='0.1.15',estimate_quality=before_quality,estimate_uncertainty=before_uncertainty)
+        row.update(physical_cycle=(self.physical_cycle or {}).get('id'),cycle_gap_seconds=(self.physical_cycle or {}).get('gap_seconds',0),cycle_gap_count=(self.physical_cycle or {}).get('gap_count',0),estimate_version='0.1.16',estimate_quality=before_quality,estimate_uncertainty=before_uncertainty)
         if not d.get('enabled',True):row['learning_deferred']=d.get('learning_generation')
         row['stable_runtime']=self.pauses.stable_runtime(now.timestamp())
         row['heat_runtime']=max(0.,now.timestamp()-self.heat_start) if self.heat_start is not None else -1
@@ -293,6 +370,7 @@ class Core:
         row.update(profile=self.config['profile'],operation_mode=d.get('operation_mode','unknown'),operation_origin=d.get('operation_origin','not_confirmed'),wp_power=s.get('wp_power'),heater_power=s.get('heater_power'),energy=s.get('energy'),effective_target=target_for(d,self.config),anti_enabled=d.get('anti_enabled',False))
         interval=d.get('heat_interval',{})
         row.update(heat_no_draw=bool(no_draw and d['rows']),heat_interval_valid=bool(interval.get('valid')),interval_wp_wh=interval.get('wp'),interval_heater_wh=interval.get('heater'),interval_loss_wh=interval.get('loss'))
+        row['comparison_predictions']=self.comparison_forecasts(s,now,active) if extended is None else {}
         if extended is not None:
             row.update(extended,source='extended')
             capture=self.extended_context.get('display',{}); captured_power=capture.get('power'); age=now.timestamp()-capture.get('ts',now.timestamp())
@@ -302,6 +380,7 @@ class Core:
             stable=stable_capture(self.extended_context,s,now.timestamp()) and all(x.get('generation')==self.capture_generation for x in self.extended_context.values())
             row.update(extended_delay_s=round(age,1),display_power=captured_power,display_capture_time=capture.get('ts'),field_capture_times={k:x.get('ts') for k,x in self.extended_context.items()},extended_conditions_stable=stable)
             row['field_captures']={k:{**{key:x.get(key) for key in ('ts','power','room','mode','runtime','stable_runtime','cooling_session','cooling_room_integral')},'continuous':x.get('generation')==self.capture_generation and 0<=now.timestamp()-x['ts']<=120 and x.get('mode')==s['mode']} for k,x in self.extended_context.items()}
+            if stable:row['comparison_predictions']=capture.get('comparison_predictions',{})
             if not stable:row.update(usable=False,combo_eligible=False,heat_no_draw=False)
             if not all(x['continuous'] for x in row['field_captures'].values()):no_draw=False
         row.update(self.cooling.metadata(no_draw))
@@ -327,6 +406,14 @@ class Core:
         try: await self.retrain()
         except Exception: _LOG.exception('Model training failed; measurement saved')
         self.csv_dirty=True; await self.export_data()
+    def comparison_forecasts(self,snapshot,now,active=None):
+        d=self.db.data; rows=scoped(d['rows'],self.config['profile'])
+        try:
+            if active is None:active=self.model or provisional(training_rows(d,rows),scoped(d.get('references',[]),self.config['profile']),self.config['target'])
+            return comparison.forecasts(d,rows,active,snapshot,self.runtime(now),self.pauses.stable_runtime(now.timestamp()),self.physical_cycle,self.config)
+        except Exception:
+            _LOG.exception('Experimental prediction failed; calibration retained')
+            return {}
     def refresh(self,now):
         s=self.current; d=self.db.data; c=self.config; mode=s['mode']; day=d['periods']['tag']; rows=d['rows']; m=self.model
         temperature, quality, uncertainty, draw = observe(d,scoped(rows,c['profile']),m,s,self.pauses.stable_runtime(now.timestamp()),c)
@@ -360,6 +447,7 @@ class Core:
         hysteresis=c['hysteresis']
         watts,rate,eta=loss_values(temperature,s['room'],c['volume'],loss['u'],target,hysteresis,mode=='Standby' and d.get('operation_mode') not in ('off','p1','p2','p1_p2'))
         active=m or provisional(training_rows(d,scoped(rows,c['profile'])),scoped(d.get('references',[]),c['profile']),c['target'])
+        comparison.model_switch(d,c['profile'],active.get('type','Linear'),d.get('wp_validated',False),now.timestamp())
         v.update(waermeverlust_koeffizient=round(loss['u'],3),waermeverlust_leistung=round(watts,1) if watts is not None else None,abkuehlrate=round(rate,3) if rate is not None else None,abkuehlmodell_status=loss['status'],abkuehlintervalle=loss['count'],messungen_abkuehlung=sum(r.get('mode')=='Standby' for r in rows),messungen_heizung=sum(r.get('mode')=='Waermepumpe' for r in rows),schalthysterese=round(hysteresis,2),schalthysterese_status='Manuell eingestellt',schalthysterese_gelernt=round(d['hysteresis_learned'],1) if d.get('hysteresis_count',0)>=3 else None,einschalttemperatur=round(target-hysteresis,2) if d.get('operation_mode') not in ('off','p1','p2','p1_p2') else None,naechster_heizbeginn=round(eta,2) if eta is not None else None,modell_typ=active.get('type','Linear'),modell_max_fehler=round(m['maximum_error'],2) if m and m.get('maximum_error') is not None else None,modell_r2=round(m['r2'],3) if m and m.get('r2') is not None else None,modell_kalibrierbereich=f"{active['pmin']:.0f}–{active['pmax']:.0f} W",modell_referenzpunkte=len(d.get('references',[])),modell_referenzpunkte_manuell=sum(r.get('source')=='manual' or r.get('source')=='push' or 'source' not in r for r in rows),csv_status='Fehler: '+self.csv_error if self.csv_error else 'Ausstehend' if self.csv_dirty else 'Aktuell')
         v.update(range_values(active,training_rows(d,profile_rows),scoped(d.get('references',[]),c['profile'])))
         from .coverage import temperature_coverage
@@ -401,6 +489,9 @@ class Core:
         for key in ('heating','cooling'):v['calibration_interval_'+key]=minutes(d,key)
         latest_report=self.calibration_report.get(profile_rows[-1]['time'],{}) if profile_rows else {}
         v['kalibrierung_lernstatus']=calibration_label(latest_report.get('cooling_reason',latest_report.get('reason',measurement_reason(profile_rows[-1])))) if profile_rows else 'Keine Messung'
+        v['betriebszyklus_status']='Warte auf Eingangsdaten' if self.pending_cycle else 'Plausibel fortgesetzt' if (self.physical_cycle or {}).get('status')=='plausible_after_gap' else 'Beobachtet' if self.physical_cycle else 'Kein aktiver Zyklus'
+        v['modellvergleich_status']='Berechnung fehlgeschlagen' if d.get('comparison_error') else 'Parallelmodelle · experimentell'
+        v['temperaturschichtung_status']='Messwerte vorhanden' if d.get('comparison_report',{}).get('stratification') else 'Keine Messwerte'
         self.values=v; async_dispatcher_send(self.hass,self.signal)
     async def alerts(self,now):
         for k in ('kalt','kuehl','datenfehler','strom_aus','heizstab_warnung','verbrauch_warnung','laufzeit_warnung','kompressorpause_warnung','wartung_faellig'):
@@ -519,6 +610,7 @@ class Core:
                 snap.update(generation=self.capture_generation,runtime=self.runtime(now),stable_runtime=self.pauses.stable_runtime(snap['ts']),cooling_session=self.cooling.session,cooling_room_integral=self.cooling.integral if self.cooling.session else None)
                 if key=='display':
                     d={**self.db.data,'thermal':dict(self.db.data.get('thermal') or {})}
+                    snap['comparison_predictions']=self.comparison_forecasts(snap,now)
                     snap['estimate_before'],snap['estimate_quality'],snap['estimate_uncertainty'],_=observe(d,scoped(d['rows'],self.config['profile']),self.model,snap,self.pauses.stable_runtime(snap['ts']),self.config)
                 self.extended_context[key]=snap
             async_dispatcher_send(self.hass,self.signal)

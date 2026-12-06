@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.16
+
+- Preserve plausible physical cycle continuity across restarts and separate observation gaps from learning intervals.
+- Repair calibration interval entity categories.
+- Add cycle diagnostics, segmented error statistics, reference ambiguity analysis, model transitions and thermal stratification summaries.
+- Add diagnostic-only energy, adaptive hybrid, runtime and L3 model comparisons with prospective scoring.
+- Extend calibration CSV and dashboard exports.
+- See [English release notes](docs/RELEASE_NOTES_v0.1.16.md).
+
 ## 0.1.15
 
 - Fix probe cooling interval selection across explicitly draw-free incomplete readings.

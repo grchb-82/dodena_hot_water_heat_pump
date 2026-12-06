@@ -9,4 +9,8 @@ Export native dashboard cards using the configuration button. Estimated temperat
 
 ## Calibration settings
 
-Set independent heating and cooling request intervals from 5 to 120 minutes in five-minute increments. Both default to 30 minutes. The per-phase timer starts at the last successful measurement or request. Tapping a calibration notification opens the associated device page in the Companion App. The latest calibration eligibility sensor, CSV and diagnostics explain individual learning decisions. Extended measurements include per-field observation context. See [release notes](RELEASE_NOTES_v0.1.15.md).
+Set independent heating and cooling request intervals from 5 to 120 minutes in five-minute increments. Both default to 30 minutes. The per-phase timer starts at the last successful measurement or request. Tapping a calibration notification opens the associated device page in the Companion App. The latest calibration eligibility sensor, CSV and diagnostics explain individual learning decisions. Extended measurements include per-field observation context. See [release notes](RELEASE_NOTES_v0.1.16.md).
+
+## Cycle continuity and experimental model comparison
+
+Physical cycle identity can survive a plausible restart gap of up to six hours. Observed runtime and elapsed time are reported separately. Unverified gaps split learning intervals; sensor and energy evidence cannot prove continuous physical operation. Legacy timing can represent a lower bound. Configuration interval categories are repaired for the associated registry entries. Cycle status, stratification, reference ambiguity and segmented error statistics are available in diagnostics. Experimental energy, hybrid, runtime and L3 predictions are diagnostic only and are captured prospectively against actual calibration readings. Data-driven candidates need independent cycles and sufficient coverage; energy-based scores require an observed draw-free interval.

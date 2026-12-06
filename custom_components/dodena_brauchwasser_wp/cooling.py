@@ -89,6 +89,8 @@ def intervals(rows, volume, reasons=None):
                 note(b,'input_missing');a=None;continue
             if a is None:
                 note(b,'first_eligible_measurement_in_session');a=b;continue
+            if a.get('physical_cycle') and b.get('physical_cycle') and a['physical_cycle']!=b['physical_cycle']:
+                note(b,'physical_cycle_changed');a=b;continue
             if b.get('no_draw') is not True:
                 note(b,'no_draw_not_confirmed');a=b;continue
             hours=(parse_time(b['time'])-parse_time(a['time']))/3600
@@ -104,7 +106,7 @@ def intervals(rows, volume, reasons=None):
                 note(b,'temperature_drop_too_small');continue
             u=volume*1.163*math.log((t1-room)/(t2-room))/hours
             if .1<=u<=5:
-                results.append(dict(session=session,start=a['time'],end=b['time'],hours=hours,u=u,room=room))
+                results.append(dict(session=session,physical_cycle=b.get('physical_cycle') or a.get('physical_cycle') or 'cooling:'+session,start=a['time'],end=b['time'],hours=hours,u=u,room=room))
                 note(b,'cooling_interval_eligible')
             else:note(b,'heat_loss_outside_model_range')
             a=b
@@ -117,12 +119,12 @@ def learn_loss(rows,volume):
     center=median(r['u'] for r in data)
     mad=median(abs(r['u']-center) for r in data)
     kept=[r for r in data if abs(r['u']-center)<=max(.25,3*mad)]
-    cycles=len({r['session'] for r in kept})
+    cycles=len({r['physical_cycle'] for r in kept})
     # Median limits the influence of unreported draws and rounding noise.
     # Leave-one-session-out prediction of heat loss coefficient.
     checks=[]
     for r in data:
-        others=[x['u'] for x in data if x['session']!=r['session']]
+        others=[x['u'] for x in data if x['physical_cycle']!=r['physical_cycle']]
         if others:checks.append(abs(r['u']-median(others))/max(.1,median(others)))
     validated=len(kept)>=5 and cycles>=3 and bool(checks) and median(checks)<=.25 and max(checks)<=.6
     return dict(validated=validated,u=median(r['u'] for r in kept), count=len(kept), cycles=cycles,

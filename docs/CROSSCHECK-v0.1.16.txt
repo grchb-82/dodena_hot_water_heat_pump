@@ -1,0 +1,21 @@
+DODENA Hot Water Heat Pump v0.1.16 — separate verification record
+Baseline v0.1.15: 192 passed, 12 subtests passed.
+Final source suite: 227 passed, 12 subtests passed.
+35 additional tests cover physical continuity, learning gaps, migration,
+registry ownership and category, reference ambiguity, prospective model
+comparison, stratification, exports and simulated coordinator behavior.
+Crosscheck corrections include physical-cycle grouping across learning
+segments, one-time legacy timing recovery, excluding the current cycle
+from candidate training, and suppression of experimental forecasts while
+learning is paused.
+Python sources compiled; JSON parsed with nonfinite constants rejected.
+Scoped AST security review of changed integration modules: no eval, exec,
+dynamic __import__, subprocess, requests or socket imports introduced.
+Original repository inventory compared; no original files missing.
+User calibration CSV reviewed outside release: 37 rows (30 actual, 7 automatic).
+One ambiguous heating-end reference; no conclusive endpoint conflict.
+No validated runtime or L3 candidate fit on the current data. No retrospective
+independent prediction scores invented. Private calibration data excluded.
+Physical continuity inferred from matching evidence for gaps up to six hours;
+unknown periods excluded from observed runtime and unverified learning intervals.
+No physical-device, production Home Assistant or full security audit performed.

@@ -14,6 +14,18 @@ class Sensor(Base,SensorEntity):
     def native_value(self):return self.core.values.get(self.key)
     @property
     def extra_state_attributes(self):
+        if self.key=='betriebszyklus_status':
+            return {'zyklus':self.core.physical_cycle,'beobachtungsluecken':self.core.db.data.get('cycle_observation_events',[])[-10:],'lernsegment':self.core.cooling.session,'hinweis':'Physischer Zyklus plausibel, Lernsegment separat.'}
+        if self.key=='modellvergleich_status':
+            d=self.core.db.data; report=d.get('comparison_report',{})
+            return {'vergleich':report.get('prospective_comparison',{}),'energie_gegen_leistung':report.get('paired_energy_power',{}),'automatische_referenzen':report.get('references',{}),'kandidaten':d.get('comparison_models',{}),'modellwechsel':d.get('model_switches',[])[-20:],'historische_modelltypen':report.get('historical_model_types',{}),'hinweis':'Experimentell, nicht für die aktive Temperaturschätzung verwendet.'}
+        if self.key=='temperaturschichtung_status':
+            return {'nach_betriebszustand':self.core.db.data.get('comparison_report',{}).get('stratification',{}),'hinweis':'Lokale Temperaturdifferenzen, kein tankweiter Energieinhalt.'}
+        if self.key=='heizphase_min':
+            return {'zyklus':self.core.physical_cycle,'hinweis':'Verstrichene Zeit des plausiblen Heizzyklus; beobachtete Sekunden separat.'}
+        if self.key in ('heizzyklus_letzte_energie','heizzyklus_letzte_dauer','heizzyklus_letzter_heizstabanteil'):
+            history=self.core.db.data.get('observed_cycles',[]); last=history[-1] if history else {}
+            return {'beobachtungsluecke':bool(last.get('observation_gap')),'hinweis':'Nur beobachtete Abschnitte, bei Lücke unvollständiger Zyklus.'}
         if self.key=='temperatur_geschaetzt':
             return {'unsicherheit_k':self.core.values.get('temperatur_unsicherheit'),'unsicherheit_status':self.core.values.get('temperatur_unsicherheit_status')}
         if self.key=='interne_luftanalyse':
@@ -21,7 +33,7 @@ class Sensor(Base,SensorEntity):
         if self.key=='kalibrierung_lernstatus':
             from .profile_loader import scoped
             rows=scoped(self.core.db.data['rows'],self.core.config['profile'])
-            return {'letzte_messung':self.core.calibration_report.get(rows[-1]['time']) if rows else None,'letzte_sitzungsabbrueche':self.core.db.data.get('cooling_session_ends',[])[-10:]}
+            return {'letzte_messung':self.core.calibration_report.get(rows[-1]['time']) if rows else None,'letzte_sitzungsabbrueche':self.core.db.data.get('cooling_session_ends',[])[-10:],'hinweis':'Ende eines beobachteten Lernsegments, nicht zwingend Ende des physischen Zyklus.'}
         if self.key=='messung_korrekturen':
             return {'letzte':self.core.db.data.get('measurement_corrections',[])[-1:]}
         if self.key.startswith('intern_') and self.key.endswith(('_aufheizung','_abkuehlung')):
@@ -39,7 +51,7 @@ class Sensor(Base,SensorEntity):
             from .quality import errors
             from .profile_loader import scoped
             rows=scoped(self.core.db.data['rows'],self.core.config['profile'])
-            return {'nach_betriebszustand':{mode:errors([r for r in rows if r.get('mode')==mode]) for mode in ('Waermepumpe','Heizstab','Kombibetrieb','Standby')},'seit_0_1_9':errors([r for r in rows if r.get('estimate_version') in ('0.1.9','0.1.10','0.1.11','0.1.12','0.1.13','0.1.14','0.1.15')]),'v0_1_10':errors([r for r in rows if r.get('estimate_version')=='0.1.10']),'v0_1_11':errors([r for r in rows if r.get('estimate_version')=='0.1.11']),'v0_1_12':errors([r for r in rows if r.get('estimate_version')=='0.1.12']),'v0_1_13':errors([r for r in rows if r.get('estimate_version')=='0.1.13'])}
+            return {'differenzierte_fehler':self.core.db.data.get('comparison_report',{}).get('errors',{}),'nach_betriebszustand':{mode:errors([r for r in rows if r.get('mode')==mode]) for mode in ('Waermepumpe','Heizstab','Kombibetrieb','Standby')},'seit_0_1_9':errors([r for r in rows if r.get('estimate_version') in ('0.1.9','0.1.10','0.1.11','0.1.12','0.1.13','0.1.14','0.1.15','0.1.16')]),'v0_1_10':errors([r for r in rows if r.get('estimate_version')=='0.1.10']),'v0_1_11':errors([r for r in rows if r.get('estimate_version')=='0.1.11']),'v0_1_12':errors([r for r in rows if r.get('estimate_version')=='0.1.12']),'v0_1_13':errors([r for r in rows if r.get('estimate_version')=='0.1.13'])}
         if self.key=='modell_temperaturabdeckung':
             from .coverage import temperature_coverage
             from .profile_loader import scoped
@@ -84,6 +96,9 @@ async def async_setup_entry(hass,entry,async_add_entities):
     add('temperatur_unsicherheit','Temperatur · geschätzte Modellabweichung','plus-minus','K')
     add('temperatur_unsicherheit_status','Temperatur · Genauigkeitsstatus','information-outline')
     add('modell_unsicherheit','Schätzunsicherheit','information-outline')
+    add('betriebszyklus_status','Betriebszyklus · Kontinuität','timer-sync-outline')
+    add('modellvergleich_status','Modellvergleich · experimentell','chart-line')
+    add('temperaturschichtung_status','Temperaturschichtung · Analyse','thermometer-lines')
     add('kalibrierung_lernstatus','Letzte Kalibrierung · Lernstatus','clipboard-check-outline')
     add('messanfrage_letzte','Letzte Messanfrage','clock-outline'); add('messung_letzte','Letzte Temperatureingabe','clock-outline')
     add('waermeverlust_koeffizient','Geschätzter Wärmeverlustkoeffizient','thermometer-minus','W/K',None,SensorStateClass.MEASUREMENT)
