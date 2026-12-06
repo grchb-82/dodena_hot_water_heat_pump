@@ -5,11 +5,12 @@ from .model import numeric
 from .settings import recipients
 from .quality import needs_measurement, quiet
 from .instances import name
+from .calibration_schedule import phase, minutes, last, mark, navigation
 _LOG=logging.getLogger(__name__)
 
 class Notifications:
     def __init__(self,core):
-        self.core=core; self.token=None; self.expires=0; self.last=0; self.request_power=None; self.request_cycle=None; self.request_mode=None; self.request_session=None; self.request_no_draw=False; self.sent_phones=None; self.manual=False
+        self.core=core; self.token=None; self.expires=0; self.request_power=None; self.request_cycle=None; self.request_mode=None; self.request_session=None; self.request_no_draw=False; self.sent_phones=None; self.manual=False
     @property
     def tag(self):return 'dodena_ww_calibration_'+self.core.entry.entry_id
     async def send(self,message,phones=None,**kwargs):
@@ -34,11 +35,11 @@ class Notifications:
             if c.current.get('compressor_pause') or not needs_measurement(c,mode):return
             if mode=='Standby' and (not cooling or not cooling.session):return
             if mode=='Waermepumpe' and hasattr(c,'pauses') and c.pauses.stable_runtime(ts)<300:return
-            if ts-self.last<1800:return
+            if ts-last(c.db.data,phase(mode))<minutes(c.db.data,phase(mode))*60:return
         self.manual=manual
         self.sent_phones=c.present_phones() if hasattr(c,'present_phones') else None
-        self.token='DODENA_WW_'+uuid.uuid4().hex; self.expires=ts+600; self.last=ts
-        c.db.data['last_request_or_measurement']=ts; c.db.data['last_request']=now.isoformat(); self.request_power=c.current['power']; self.request_cycle=c.cycle_start
+        self.token='DODENA_WW_'+uuid.uuid4().hex; self.expires=ts+600
+        mark(c.db.data,mode,ts); c.db.data['last_request']=now.isoformat(); self.request_power=c.current['power']; self.request_cycle=c.cycle_start
         self.request_mode=mode; self.request_session=cooling.session if cooling else None
         self.request_no_draw=bool(getattr(c,'no_draw_available',lambda n:False)(now))
         await self.prompt()
@@ -60,10 +61,10 @@ class Notifications:
             msg+=' Nur wenn seit der letzten Messung kein Warmwasser entnommen wurde, bitte „Ohne Entnahme“ wählen.'
             actions.append({'action':self.token+'_NO_DRAW','title':'Ohne Entnahme','behavior':'textInput','textInputPlaceholder':'Temperatur in °C','textInputButtonTitle':'Speichern'})
         actions.append({'action':self.token+'_SKIP','title':'Überspringen'})
-        await self.send(msg,phones=[p for p in self.sent_phones if p in c.present_phones()] if self.sent_phones is not None and hasattr(c,'present_phones') else self.sent_phones,title=title,data={'tag':self.tag,'actions':actions})
+        await self.send(msg,phones=[p for p in self.sent_phones if p in c.present_phones()] if self.sent_phones is not None and hasattr(c,'present_phones') else self.sent_phones,title=title,data={'tag':self.tag,'actions':actions,**navigation(c)})
     async def reply(self,event,now):
         if not self.token or event.get('action') not in (self.token,self.token+'_SKIP',self.token+'_NO_DRAW'): return
-        if now.timestamp()>=self.expires or not self.core.home or quiet(self.core.config,now) or self.core.current['mode']!=self.request_mode or self.core.cycle_start!=self.request_cycle:
+        if now.timestamp()>=self.expires or not self.core.home or quiet(self.core.config,now) or self.core.current['mode']!=self.request_mode or self.core.cycle_start!=self.request_cycle or self.core.current.get('compressor_pause') or (self.request_mode=='Standby' and getattr(getattr(self.core,'cooling',None),'session',None)!=self.request_session):
             await self.clear(); return
         if event['action'].endswith('_SKIP'): await self.clear(); return
         t=numeric(str(event.get('reply_text','')).strip().replace(',','.'))

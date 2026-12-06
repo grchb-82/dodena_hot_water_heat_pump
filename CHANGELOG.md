@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.15
+
+- Fix probe cooling interval selection across explicitly draw-free incomplete readings.
+- Reject stale push replies after a cooling-session change or compressor interruption.
+- Reject unstable extended readings from display cooling calibration.
+- Record per-field capture context and expose detailed calibration eligibility and session-end diagnostics.
+- Add separate persistent heating and cooling calibration intervals and device-page notification links.
+- Add session-relative internal cooling chart and active-curve error annotation.
+- See [English release notes](docs/RELEASE_NOTES_v0.1.15.md).
+
 ## 0.1.14 – GitHub packaging
 
 - Public display name DODENA Hot Water Heat Pump; internal domain unchanged.

@@ -29,7 +29,7 @@ class Dashboard(unittest.TestCase):
     def test_cards(self):
         c=cards('A',['display'],lambda d,k:f'{d}.a_{k}',{'filter':30},[])
         self.assertEqual(len(c),9)
-        self.assertEqual(len(c['kennlinien']['cards']),5)
+        self.assertEqual(len(c['kennlinien']['cards']),6)
         self.assertNotIn('number.a_manual_temperature',str(c))
         self.assertIn('sensor.a_temperatur_unsicherheit',str(c))
     def test_generic(self):

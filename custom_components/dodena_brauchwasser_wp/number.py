@@ -5,6 +5,8 @@ from .model import numeric
 from .extended_calibration import LABELS,LIMITS
 from .entity_visibility import retire
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
+from homeassistant.helpers.entity import EntityCategory
 
 class ManualTemperature(Base,NumberEntity):
     _attr_native_min_value=5
@@ -34,6 +36,35 @@ class CalibrationTemperature(Base,NumberEntity):
     async def async_set_native_value(self,value):
         await self.core.set_extended(self.field,value)
 
+class CalibrationInterval(Base,NumberEntity):
+    _attr_entity_category=EntityCategory.CONFIG
+    _attr_native_min_value=5
+    _attr_native_max_value=120
+    _attr_native_step=5
+    _attr_native_unit_of_measurement='min'
+    _attr_mode=NumberMode.BOX
+    def __init__(self,core,phase,label):
+        super().__init__(core,'calibration_interval_'+phase,label,'mdi:timer-outline')
+        self.phase=phase
+    @property
+    def native_value(self):
+        from .calibration_schedule import minutes
+        return minutes(self.core.db.data,self.phase)
+    async def async_set_native_value(self,value):
+        from .calibration_schedule import PHASES
+        v=numeric(value)
+        if self.phase not in PHASES or v is None or not 5<=v<=120 or v%5:
+            raise HomeAssistantError('Intervall: 5–120 Minuten in 5-Minuten-Schritten')
+        async with self.core.lock:
+            d=self.core.db.data
+            old=dict(d.get('calibration_intervals',{}))
+            d.setdefault('calibration_intervals',{})[self.phase]=int(v)
+            try: await self.core.db.save()
+            except Exception:
+                d['calibration_intervals']=old
+                raise
+            self.core.refresh(dt_util.now())
+
 class ModelSetting(Base,NumberEntity):
     _attr_native_step=1
     _attr_mode=NumberMode.BOX
@@ -53,4 +84,4 @@ async def async_setup_entry(hass,entry,async_add_entities):
     extended=bool(c.profile['calibration_fields'])
     if extended:retire(hass,entry,'number',('manual_temperature',))
     manual=[] if extended else [ManualTemperature(c,'manual_temperature','Manuelle Wassertemperatur','mdi:thermometer')]
-    async_add_entities(manual+[ModelSetting(c,'setting_target','Solltemperatur · einstellen','mdi:thermometer','°C',5,75),ModelSetting(c,'setting_hysteresis','Schalthysterese · einstellen','mdi:thermometer-lines','K',1,60)]+[CalibrationTemperature(c,k) for k in c.profile['calibration_fields']])
+    async_add_entities(manual+[CalibrationInterval(c,"heating","Kalibrierungsintervall Aufheizen"),CalibrationInterval(c,"cooling","Kalibrierungsintervall Abkühlen")]+[ModelSetting(c,'setting_target','Solltemperatur · einstellen','mdi:thermometer','°C',5,75),ModelSetting(c,'setting_hysteresis','Schalthysterese · einstellen','mdi:thermometer-lines','K',1,60)]+[CalibrationTemperature(c,k) for k in c.profile['calibration_fields']])

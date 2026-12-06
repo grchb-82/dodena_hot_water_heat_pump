@@ -1,5 +1,6 @@
 """Experimental parallel internal-sensor models. Never used by the primary estimator."""
 import math
+from datetime import datetime, timezone
 from statistics import median, mean
 from .model import numeric, parse_time, valid
 from .coverage import temperature_coverage
@@ -39,6 +40,31 @@ def eligible_capture(row, field):
     return coherent(row,('display',field))
 
 
+def cooling_point(row, field):
+    if not eligible_capture(row,field):return None
+    if isinstance(row.get('field_captures'),dict):
+        snap=row['field_captures'].get(field,{})
+        if not isinstance(snap,dict) or snap.get('continuous') is not True or snap.get('mode')!='Standby' or snap.get('cooling_session')!=row.get('cooling_session'):return None
+        ts=numeric(snap.get('ts')); integral=numeric(snap.get('cooling_room_integral'))
+    else:
+        ts=parse_time(row['time']); integral=numeric(row.get('cooling_room_integral'))
+    temp=value(row,field)
+    if None in (ts,integral,temp) or not 0<=parse_time(row['time'])-ts<=120:return None
+    return ts,integral,temp
+
+
+def heating_capture(row, field, config):
+    captures=row.get('field_captures')
+    if not isinstance(captures,dict):
+        return row if valid(row) and eligible_capture(row,field) else None
+    snap=captures.get(field)
+    if not isinstance(snap,dict) or snap.get('continuous') is not True or snap.get('mode')!='Waermepumpe':return None
+    ts=numeric(snap.get('ts'))
+    if ts is None or not 0<=parse_time(row['time'])-ts<=120:return None
+    candidate={**row,**{k:snap.get(k) for k in ('power','room','runtime','stable_runtime')},'time':datetime.fromtimestamp(ts,timezone.utc).isoformat(),'usable':True}
+    return candidate if valid(candidate) else None
+
+
 def fit(points):
     if len(points)<3:return None
     x=[p['power'] for p in points]; y=[p['temperature'] for p in points]
@@ -53,10 +79,14 @@ def fit(points):
 def heating(rows, field, config):
     points=[]; eligible=[]
     for r in rows:
-        t=value(r,field); p=numeric(r.get('power')); runtime=numeric(r.get('runtime')); stable=numeric(r.get('stable_runtime',runtime)); room=numeric(r.get('room'))
-        if not valid(r) or t is None or p is None or runtime is None or stable is None or stable<300 or runtime<300 or room is None or not r.get('usable') or not eligible_capture(r,field) or not config.get('pump_min',100)<=p<=config.get('pump_max',400):continue
-        eligible.append(r)
-        points.append({'time':r['time'],'power':p,'temperature':t,'room':room,'cycle':round((parse_time(r['time'])-runtime)/120)})
+        t=value(r,field); sample=heating_capture(r,field,config)
+        if sample is None:continue
+        p=numeric(sample.get('power')); runtime=numeric(sample.get('runtime')); stable=numeric(sample.get('stable_runtime',runtime)); room=numeric(sample.get('room'))
+        if t is None or p is None or runtime is None or stable is None or stable<300 or runtime<300 or room is None or not config.get('pump_min',100)<=p<=config.get('pump_max',400):continue
+        # A probe can be fitted independently, but display-band validation
+        # still requires a coherent display/probe pair.
+        if eligible_capture(r,field):eligible.append(sample)
+        points.append({'time':r['time'],'power':p,'temperature':t,'room':room,'cycle':round(((capture(r,field) or parse_time(r['time']))-runtime)/120)})
     model=fit(points); cycles={p['cycle'] for p in points}; errors=[]; covered=0
     for cycle in cycles:
         other=fit([p for p in points if p['cycle']!=cycle])
@@ -69,30 +99,57 @@ def heating(rows, field, config):
     return {'model':model,'count':len(points),'cycles':len(cycles),'validation_count':covered,'display_coverage':coverage,'mae':mean(errors) if errors else None,'validated':validated,'points':points[-500:]}
 
 
-def cooling(rows, field, volume):
-    """Learn apparent probe decay, not a tank-wide UA. Stratification may dominate."""
+def cooling_intervals(rows, field, reasons=None):
+    """Select non-overlapping, explicitly draw-free probe intervals."""
     groups={}
+    def note(row,reason):
+        if reasons is not None:reasons[row['time']]=reason
     for r in rows:
-        if r.get('mode')=='Standby' and r.get('cooling_session'):
+        if r.get('mode')!='Standby':continue
+        if r.get('cooling_session'):
             groups.setdefault(r['cooling_session'],[]).append(r)
+        else:note(r,'no_cooling_session')
     samples=[]
     for session, group in groups.items():
         a=None
         for b in sorted(group,key=lambda r:parse_time(r['time'])):
             t2=value(b,field); ib=numeric(b.get('cooling_room_integral'))
-            if t2 is None or ib is None or not eligible_capture(b,field):a=None;continue
-            if a is None or b.get('no_draw') is not True:a=b;continue
-            hours=(parse_time(b['time'])-parse_time(a['time']))/3600
-            if not 0<hours<=24:a=b;continue
-            if hours<1:continue
-            t1=value(a,field);ia=numeric(a.get('cooling_room_integral'))
+            if t2 is None:
+                bridge=b.get('no_draw') is True and ib is not None and b.get('extended_conditions_stable') is not False
+                note(b,'field_missing_draw_free_bridge' if bridge else 'field_missing_chain_broken')
+                if not bridge:a=None
+                continue
+            point=cooling_point(b,field)
+            if point is None:
+                note(b,'capture_not_eligible');a=None;continue
+            if a is None:
+                note(b,'first_eligible_measurement_in_session');a=b;continue
+            if b.get('no_draw') is not True:
+                note(b,'no_draw_not_confirmed');a=b;continue
+            ta,ia,t1=cooling_point(a,field)
+            tb,ib,t2=point
+            hours=(tb-ta)/3600
+            if not 0<hours<=24:
+                note(b,'interval_outside_time_range');a=b;continue
+            if hours<1:
+                note(b,'interval_too_short');continue
             room=(ib-ia)/(hours*3600)
-            if not -10<=room<=50 or min(t1,t2)-room<5 or t2>t1+.3:a=b;continue
-            if t1-t2<.3:continue
+            if not -10<=room<=50 or min(t1,t2)-room<5 or t2>t1+.3:
+                note(b,'ambient_or_temperature_inconsistent');a=b;continue
+            if t1-t2<.3:
+                note(b,'temperature_drop_too_small');continue
             decay=math.log((t1-room)/(t2-room))/hours
             if math.isfinite(decay) and 0<decay<=1:
-                samples.append({'session':session,'start':a['time'],'end':b['time'],'hours':hours,'room':room,'t1':t1,'t2':t2,'decay_per_hour':decay,'rate_k_h':(t1-t2)/hours})
+                samples.append({'session':session,'start':a['time'],'end':b['time'],'hours':hours,'room':room,'t1':t1,'t2':t2,'decay_per_hour':decay,'rate_k_h':(t1-t2)/hours,'start_capture_ts':ta,'end_capture_ts':tb})
+                note(b,'cooling_interval_eligible')
+            else:note(b,'decay_outside_model_range')
             a=b
+    return samples
+
+
+def cooling(rows, field, volume):
+    """Learn apparent probe decay, not a tank-wide UA. Stratification may dominate."""
+    samples=cooling_intervals(rows,field)
     cycles={r['session'] for r in samples}; errors=[]
     for s in samples:
         other=[x['decay_per_hour'] for x in samples if x['session']!=s['session']]
@@ -111,7 +168,7 @@ def train(rows,config):
         stats={k:[] for k in ('l4_room','l4_l5','l1_l2')};raw={k:[] for k in stats}
         for r in rows:
             if r.get('mode')!=mode:continue
-            l4,l5,room=value(r,'L4'),value(r,'L5'),numeric(r.get('room'))
+            l4,l5,room=value(r,'L4'),value(r,'L5'),numeric((r.get('field_captures') or {}).get('L4',{}).get('room',r.get('room')))
             l1,l2=value(r,'L1'),value(r,'L2')
             for k,a,b,fields in (('l4_room',l4,room,('display','L4')),('l4_l5',l4,l5,('L4','L5')),('l1_l2',l1,l2,('L1','L2'))):
                 if a is None or b is None:continue
@@ -119,5 +176,5 @@ def train(rows,config):
                 if coherent(r,fields):stats[k].append(a-b)
         result['air'][mode]={k:{'raw_count':len(raw[k]),'raw_median':median(raw[k]) if raw[k] else None,'coherent_count':len(stats[k]),'coherent_median':median(stats[k]) if stats[k] else None} for k in stats}
     for r in rows[-500:]:
-        result['observations'].append({'time':r['time'],'mode':r.get('mode'),'power':numeric(r.get('power')),'room':numeric(r.get('room')),'session':r.get('cooling_session'),'no_draw':r.get('no_draw'),'stable':eligible_capture(r,'display'),'stable_fields':[f for f in FIELDS if eligible_capture(r,f) and value(r,f) is not None],**{f:value(r,f) for f in FIELDS+AIR}})
+        result['observations'].append({'time':r['time'],'mode':r.get('mode'),'power':numeric(r.get('power')),'room':numeric(r.get('room')),'session':r.get('cooling_session'),'field_powers':{f:s.get('power') for f,s in (r.get('field_captures') or {}).items()},'field_times':{f:s.get('ts') for f,s in (r.get('field_captures') or {}).items()},'no_draw':r.get('no_draw'),'stable':eligible_capture(r,'display'),'stable_fields':[f for f in FIELDS if eligible_capture(r,f) and value(r,f) is not None],**{f:value(r,f) for f in FIELDS+AIR}})
     return result

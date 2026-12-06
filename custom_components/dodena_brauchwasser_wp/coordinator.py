@@ -15,6 +15,8 @@ from .model import numeric, classify, fit, display_estimate, valid
 from .energy import advance, keys, init_stats
 from .calibration import import_csv, merge
 from .notifications import Notifications
+from .calibration_schedule import mark, minutes
+from .calibration_diagnostics import session_end, measurement_reason, measurement_report, restore_failure, label as calibration_label
 from .thermal import observe
 from .learning import train_report, provisional, early_valid
 from .cooling import Cooling, learn_loss, loss_values
@@ -40,7 +42,7 @@ _LOG=logging.getLogger(__name__)
 
 class Core:
     def __init__(self,hass,entry):
-        self.hass=hass; self.entry=entry; self.config=resolve(DEFAULTS,entry.data,entry.options); self.profile=profile_for(self.config["profile"]); self.extended_draft={}; self.extended_text={}; self.extended_errors={}; self.extended_context={}; self.heater_since=None
+        self.hass=hass; self.entry=entry; self.config=resolve(DEFAULTS,entry.data,entry.options); self.profile=profile_for(self.config["profile"]); self.extended_draft={}; self.extended_text={}; self.extended_errors={}; self.extended_context={}; self.capture_generation=0; self.calibration_report={}; self.heater_since=None
         self.db=Database(hass,entry); self.lock=asyncio.Lock(); self.unsubs=[]; self.closed=False
         self.current=None; self.cycle_start=None; self.heat_start=None; self.home=False; self.model=None; self.values={}; self.warnings={}; self.since={}; self.last_save=0
         self.signal=f'{DOMAIN}_{entry.entry_id}'; self.notifications=Notifications(self); self.tags=TagRouter(self.config.get("nfc_tags",{}),self.profile["modes"])
@@ -63,7 +65,7 @@ class Core:
         humidity=numeric(self.read('humidity','%')); humidity=humidity if humidity is not None and 0<=humidity<=100 else None
         return dict(humidity=humidity,ts=now.timestamp(),keys=keys(now),power=p,energy=e,room=room,supply=supply,mode=mode,wp_power=wp,heater_power=he,heater_nominal=heater,wp_expected=expected)
     async def start(self):
-        await self.db.load(); self.notifications.last=self.db.data.get('last_request_or_measurement',0); apply_saved(self.config,self.db.data); self.db.data.pop('confirmed_end_ts',None); self.db.data.pop('boost_pending',None); self.db.data.pop('boost_seen_heating',None); self.db.data["heat_interval"]={"valid":False,"wp":0.,"heater":0.,"loss":0.}; self.model=self.db.data.get("validated_model"); await self.import_data(); now=dt_util.now(); self.current=self.snapshot(now); environment_sample(self.db.data,None,self.current,self.config,False); self.home=bool(self.present_phones()); init_stats(self.db.data,now)
+        await self.db.load(); apply_saved(self.config,self.db.data); self.db.data.pop('confirmed_end_ts',None); self.db.data.pop('boost_pending',None); self.db.data.pop('boost_seen_heating',None); self.db.data["heat_interval"]={"valid":False,"wp":0.,"heater":0.,"loss":0.}; self.model=self.db.data.get("validated_model"); await self.import_data(); now=dt_util.now(); self.current=self.snapshot(now); environment_sample(self.db.data,None,self.current,self.config,False); self.home=bool(self.present_phones()); init_stats(self.db.data,now)
         baseline=self.db.data.get('energy_baseline')
         if baseline and self.current['energy'] is not None and self.current['energy']>=baseline['energy']:
             for i,period in enumerate(('tag','woche','monat','jahr')):
@@ -79,7 +81,10 @@ class Core:
         self.unsubs.append(self.hass.bus.async_listen('tag_scanned',self.on_tag))
     def restore_cooling(self):
         d=self.db.data
-        if not restore(self.cooling,d.get('cooling_checkpoint'),self.current,self.config,d['rows']):
+        saved=d.get('cooling_checkpoint')
+        if not restore(self.cooling,saved,self.current,self.config,d['rows']):
+            if isinstance(saved,dict) and saved.get('session'):
+                session_end(d,saved['session'],saved.get('snapshot'),self.current,restore_failure(saved,self.current,self.config))
             self.cooling.sample(None,self.current,None,self.config['target'],self.config['hysteresis'])
         self.checkpoint_cooling()
     def checkpoint_cooling(self):
@@ -112,6 +117,11 @@ class Core:
         d['model_profile']=scope
         await self.retrain(); await self.db.save(); self.csv_dirty=True; await self.export_data()
     async def retrain(self):
+        try:
+            self.calibration_report=await self.hass.async_add_executor_job(measurement_report,list(self.db.data['rows']),dict(self.config))
+        except Exception:
+            self.calibration_report={}
+            _LOG.exception('Calibration diagnostics failed')
         if not self.db.data.get('enabled',True):
             rows=training_rows(self.db.data,scoped(self.db.data['rows'],self.config['profile']))
             target=min(self.config['target'],self.config['wp_limit'])
@@ -148,7 +158,7 @@ class Core:
         self.last_export_attempt=dt_util.now().timestamp()
         path=self.hass.config.path(paths(self.entry)[1])
         try:
-            await self.hass.async_add_executor_job(export,path,list(self.db.data['rows']),list(self.db.data.get('references',[])))
+            await self.hass.async_add_executor_job(export,path,list(self.db.data['rows']),list(self.db.data.get('references',[])),dict(self.config))
         except Exception as exc:
             self.csv_error=type(exc).__name__; self.csv_dirty=True
             _LOG.exception('CSV export failed; internal data preserved')
@@ -221,7 +231,11 @@ class Core:
         mode=self.current['mode']; prev=old['mode'] if old else None
         estimate=self.db.data.get('last_temperature_estimate')
         prev_session=self.cooling.session
+        if not old or mode!=prev or not 0<=now.timestamp()-old['ts']<=90 or any(self.current.get(k) is None for k in ('power','room')) or self.current.get('supply')!=old.get('supply') or self.pauses.active or resumed:
+            self.capture_generation+=1
         self.cooling.sample(old,self.current,estimate,target_for(self.db.data,self.config,now),self.config['hysteresis'])
+        if prev_session and prev_session!=self.cooling.session:
+            session_end(self.db.data,prev_session,old,self.current)
         self.checkpoint_cooling()
         if self.cooling.start_reference and not resumed:self.start_context=self.cooling.start_reference
         elif mode!='Waermepumpe' or prev!='Waermepumpe': self.start_context=None
@@ -254,7 +268,10 @@ class Core:
             if self.closed:return
             now=dt_util.now(); old_home=self.home; start=self.sample(now)
             if start and self.notifications.token and self.notifications.request_mode!=self.current['mode']: await self.notifications.clear()
+            previous_request=self.db.data.get('last_request_or_measurement')
             await self.notifications.tick(now,start or (self.home and not old_home)); self.refresh(now)
+            if self.db.data.get('last_request_or_measurement')!=previous_request:
+                await self.db.save(); self.last_save=now.timestamp()
             if self.csv_dirty and now.timestamp()-self.last_export_attempt>=60:
                 await self.db.save(); await self.export_data(); self.refresh(now)
             await self.alerts(now)
@@ -268,7 +285,7 @@ class Core:
         before,before_quality,before_uncertainty,_=observe(d,scoped(d['rows'],self.config['profile']),self.model,s,self.pauses.stable_runtime(now.timestamp()),self.config)
         active=self.model or provisional(training_rows(d,scoped(d['rows'],self.config['profile'])),scoped(d.get('references',[]),self.config['profile']),self.config['target'])
         row=dict(time=now.isoformat(),water=t,power=s['power'],room=s['room'],mode=s['mode'],runtime=self.runtime(now),request=request,device=device,usable=s['mode']=='Waermepumpe' and request_cycle==self.cycle_start and s['power'] is not None and s['room'] is not None,estimate_before=before,error_before=round(before-t,2),model_type=active.get('type','Linear'),source='manual' if device=='manuell in HA' else 'push')
-        row.update(estimate_version='0.1.14',estimate_quality=before_quality,estimate_uncertainty=before_uncertainty)
+        row.update(estimate_version='0.1.15',estimate_quality=before_quality,estimate_uncertainty=before_uncertainty)
         if not d.get('enabled',True):row['learning_deferred']=d.get('learning_generation')
         row['stable_runtime']=self.pauses.stable_runtime(now.timestamp())
         row['heat_runtime']=max(0.,now.timestamp()-self.heat_start) if self.heat_start is not None else -1
@@ -282,9 +299,11 @@ class Core:
             if capture.get('estimate_before') is not None:
                 row.update(estimate_before=capture['estimate_before'],error_before=round(capture['estimate_before']-t,2),estimate_quality=capture.get('estimate_quality'),estimate_uncertainty=capture.get('estimate_uncertainty'))
             from .extended_calibration import stable_capture
-            stable=stable_capture(self.extended_context,s,now.timestamp())
+            stable=stable_capture(self.extended_context,s,now.timestamp()) and all(x.get('generation')==self.capture_generation for x in self.extended_context.values())
             row.update(extended_delay_s=round(age,1),display_power=captured_power,display_capture_time=capture.get('ts'),field_capture_times={k:x.get('ts') for k,x in self.extended_context.items()},extended_conditions_stable=stable)
+            row['field_captures']={k:{**{key:x.get(key) for key in ('ts','power','room','mode','runtime','stable_runtime','cooling_session','cooling_room_integral')},'continuous':x.get('generation')==self.capture_generation and 0<=now.timestamp()-x['ts']<=120 and x.get('mode')==s['mode']} for k,x in self.extended_context.items()}
             if not stable:row.update(usable=False,combo_eligible=False,heat_no_draw=False)
+            if not all(x['continuous'] for x in row['field_captures'].values()):no_draw=False
         row.update(self.cooling.metadata(no_draw))
         row['start_no_draw']=bool(no_draw and self.start_context and self.start_context.get('previous_measurement') and s['mode']=='Waermepumpe' and 0<=self.runtime(now)<=120)
         row['start_cycle']=str(self.cycle_start) if row['start_no_draw'] else None
@@ -293,11 +312,16 @@ class Core:
         row['weight']=1.0
         row['model_eligible']=valid(row); row['provisional_eligible']=early_valid(row)
         d['rows'].append(row)
+        clock_keys=('calibration_phase_times','last_request_or_measurement')
+        previous={k:(dict(d[k]) if isinstance(d[k],dict) else d[k]) for k in clock_keys if k in d}
+        mark(d,s['mode'],now.timestamp())
         try: await self.db.save()
         except Exception:
-            d['rows'].pop(); raise
-        self.notifications.last=now.timestamp()
-        d['last_request_or_measurement']=now.timestamp()
+            d['rows'].pop()
+            for k in clock_keys:
+                if k in previous:d[k]=previous[k]
+                else:d.pop(k,None)
+            raise
         self.cooling.measured(row); self.checkpoint_cooling(); d['manual_no_draw']=False; d['heat_interval']={'valid':True,'wp':0.,'heater':0.,'loss':0.}
         d.pop('last_temperature_estimate',None)
         try: await self.retrain()
@@ -374,6 +398,9 @@ class Core:
                 v[f'intern_{field}_{label}']='Berechnung fehlgeschlagen' if d.get('internal_models_error') else 'Validiert im Messbereich' if models.get(kind,{}).get('validated') else 'Nicht validiert'
         from .uncertainty import assess
         v.update(assess(d,profile_rows,m,s,self.pauses.stable_runtime(now.timestamp()),temperature,quality,draw))
+        for key in ('heating','cooling'):v['calibration_interval_'+key]=minutes(d,key)
+        latest_report=self.calibration_report.get(profile_rows[-1]['time'],{}) if profile_rows else {}
+        v['kalibrierung_lernstatus']=calibration_label(latest_report.get('cooling_reason',latest_report.get('reason',measurement_reason(profile_rows[-1])))) if profile_rows else 'Keine Messung'
         self.values=v; async_dispatcher_send(self.hass,self.signal)
     async def alerts(self,now):
         for k in ('kalt','kuehl','datenfehler','strom_aus','heizstab_warnung','verbrauch_warnung','laufzeit_warnung','kompressorpause_warnung','wartung_faellig'):
@@ -466,7 +493,9 @@ class Core:
         now=dt_util.now(); previous=self.db.data.get('operation_mode','unknown')
         if previous==mode and origin=='nfc':
             self.db.data['operation_origin']=origin;await self.db.save();self.refresh(now);return
-        self.sample(now);previous=self.db.data.get('operation_mode','unknown'); self.db.data['operation_mode']=mode; self.db.data['operation_origin']=origin; self.db.data.pop('confirmed_end_ts',None)
+        self.sample(now);previous=self.db.data.get('operation_mode','unknown');
+        if previous!=mode:self.capture_generation+=1
+        self.db.data['operation_mode']=mode; self.db.data['operation_origin']=origin; self.db.data.pop('confirmed_end_ts',None)
         history(self.db.data,previous,mode,origin,now,device)
         for k in ('boost_pending','boost_seen_heating','boost_confirmation_needed','protection_state'):self.db.data.pop(k,None)
         self.references=References(); await self.notifications.clear(); await self.db.save(); self.refresh(now)
@@ -486,7 +515,8 @@ class Core:
             self.extended_text[key]=str(value).strip() if v is not None else ""
             if v is None:self.extended_context.pop(key,None)
             else:
-                snap=self.snapshot(dt_util.now())
+                now=dt_util.now(); self.sample(now); snap=dict(self.current)
+                snap.update(generation=self.capture_generation,runtime=self.runtime(now),stable_runtime=self.pauses.stable_runtime(snap['ts']),cooling_session=self.cooling.session,cooling_room_integral=self.cooling.integral if self.cooling.session else None)
                 if key=='display':
                     d={**self.db.data,'thermal':dict(self.db.data.get('thermal') or {})}
                     snap['estimate_before'],snap['estimate_quality'],snap['estimate_uncertainty'],_=observe(d,scoped(d['rows'],self.config['profile']),self.model,snap,self.pauses.stable_runtime(snap['ts']),self.config)

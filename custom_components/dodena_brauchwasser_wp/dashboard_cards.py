@@ -23,7 +23,7 @@ def cards(title,fields,lookup,maintenance_intervals,maintenance_events):
         'modellqualitaet':sensors('Modellqualität',[(k,n) for k,n in [('modell_status','Modellstatus'),('modell_temperaturabdeckung','Temperaturabdeckung'),('modell_mae','Validierungsfehler'),('vorhersage_mae','Beobachteter Fehler'),('temperatur_unsicherheit_status','Genauigkeit')]]+[(f'validierung_{k}',n) for k,n in [('wp','Wärmepumpe'),('abkuehlung','Abkühlung'),('heizstab','Heizstab'),('kombi','Kombibetrieb')]]),
         'wartung':sensors('Wartung',[(f'wartung_{k}_resttage',MAINT_LABEL.get(k,k)+' · Resttage') for k in maintenance_intervals]+[(f'wartung_{k}_datum',MAINT_LABEL.get(k,k)+' · zuletzt') for k in dict.fromkeys(list(maintenance_intervals)+list(maintenance_events))])}
     images=[]
-    for key in ['kennlinie','abkuehlkennlinie','heizstabkennlinie']+(['interne_aufheizung','interne_abkuehlung'] if fields else []):
+    for key in ['kennlinie','abkuehlkennlinie','heizstabkennlinie']+(['interne_aufheizung','interne_abkuehlung','interne_abkuehlung_relativ'] if fields else []):
         entity=lookup('image',key)
         if entity:images.append({'type':'picture-entity','entity':entity,'show_state':False,'show_name':True})
     if images:result['kennlinien']={'type':'vertical-stack','cards':images}

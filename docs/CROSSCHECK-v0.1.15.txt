@@ -1,0 +1,10 @@
+DODENA Hot Water Heat Pump v0.1.15 — release crosscheck
+
+Baseline V0.1.14 test suite: 167 tests passed.
+Implementation crosscheck: identified and corrected expected legacy test assumptions for incomplete probe observations, persisted phase clocks, version metadata and the additional chart. Repeated regression suite: passed.
+Expanded suite: 192 tests passed, including 25 new tests and additional simulated coordinator assertions.
+Python syntax compilation and JSON parsing: passed.
+Static security checks: no new eval/exec calls, calibration service calls limited to notifications, device deep-link identifiers validated, no private CSV/HA storage/secret files in the release tree.
+Storage rollback, independent phase settings, simulated restart, stale reply rejection, per-field capture and cooling eligibility checks: passed.
+Historical export replay: 22 real measurements and 4 inferred references; zero eligible display cooling intervals. Missing observations were not reconstructed. The private source export is not included.
+Live Home Assistant and Companion App tests: not performed.

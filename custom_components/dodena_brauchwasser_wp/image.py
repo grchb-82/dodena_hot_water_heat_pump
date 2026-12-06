@@ -36,9 +36,9 @@ class CurveImage(Base,ImageEntity):
             if self.key=='kennlinie': self._rendered=heating_chart(scoped(d['rows'],c.config['profile']),scoped(d.get('references',[]),c.config['profile']),c.model,d.get('model_report',[]),c.values,c.config,d.get('combined_model'),training_rows(d,scoped(d['rows'],c.config['profile'])))
             elif self.key=='heizstabkennlinie':self._rendered=heater_chart(scoped(d['rows'],c.config['profile']),d.get('cop_model',{}),c.config)
             elif self.key=='interne_aufheizung':self._rendered=internal_charts.heating_chart({'error':True} if d.get('internal_models_error') else d.get('internal_models',{}),c.config)
-            elif self.key=='interne_abkuehlung':self._rendered=internal_charts.cooling_chart({'error':True} if d.get('internal_models_error') else d.get('internal_models',{}))
+            elif self.key in ('interne_abkuehlung','interne_abkuehlung_relativ'):self._rendered=internal_charts.cooling_chart({'error':True} if d.get('internal_models_error') else d.get('internal_models',{}),relative=self.key.endswith('_relativ'))
             else:self._rendered=cooling_chart(scoped(d['rows'],c.config['profile']),d.get('loss_model',{}),c.values,c.config)
         return self._rendered
 
 async def async_setup_entry(hass,entry,async_add_entities):
-    c=hass.data[DOMAIN][entry.entry_id];async_add_entities([CurveImage(c,'kennlinie','Leistungskennlinie'),CurveImage(c,'abkuehlkennlinie','Abkühlkennlinie'),CurveImage(c,'heizstabkennlinie','Heizstabkalibrierung')]+([CurveImage(c,'interne_aufheizung','Interne Aufheizkennlinien'),CurveImage(c,'interne_abkuehlung','Interne Abkühlkennlinien')] if c.profile['calibration_fields'] else []))
+    c=hass.data[DOMAIN][entry.entry_id];async_add_entities([CurveImage(c,'kennlinie','Leistungskennlinie'),CurveImage(c,'abkuehlkennlinie','Abkühlkennlinie'),CurveImage(c,'heizstabkennlinie','Heizstabkalibrierung')]+([CurveImage(c,'interne_aufheizung','Interne Aufheizkennlinien'),CurveImage(c,'interne_abkuehlung','Interne Abkühlkennlinien'),CurveImage(c,'interne_abkuehlung_relativ','Interne Abkühlung je Sitzung')] if c.profile['calibration_fields'] else []))

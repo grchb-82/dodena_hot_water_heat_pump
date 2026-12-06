@@ -95,9 +95,9 @@ class Internal(unittest.TestCase):
                 t=10+45*math.exp(-.02*i)
                 r=extended(j*25+i,water=t,display=t,L1=t+1,L2=t-2,L3=t-.5,cooling_session=str(j),cooling_room_integral=i*3600*10,no_draw=i>0);rows.append(r)
         m=train(rows,CONFIG);r=m['fields']['L2']['cooling'];self.assertEqual(r['count'],6);self.assertTrue(r['validated']);self.assertAlmostEqual(m['fields']['display']['cooling']['decay_per_hour'],.02);self.assertFalse(train(rows[:3],CONFIG)['fields']['display']['cooling']['validated'])
-    def test_missing_field_breaks_interval(self):
+    def test_missing_field_with_confirmed_no_draw_can_bridge(self):
         rows=[extended(0),extended(.5,L2=None,no_draw=True),extended(2,no_draw=True)]
-        m=train(rows,CONFIG);self.assertEqual(m['fields']['L2']['cooling']['count'],0);self.assertEqual(m['fields']['L1']['cooling']['count'],1)
+        m=train(rows,CONFIG);self.assertEqual(m['fields']['L2']['cooling']['count'],1);self.assertEqual(m['fields']['L1']['cooling']['count'],1)
     def test_unconfirmed_interval_breaks_chain(self):
         rows=[extended(0),extended(.5,no_draw=False),extended(2,no_draw=True)]
         m=train(rows,CONFIG);r=m['fields']['L1']['cooling']['intervals'];self.assertEqual(len(r),1);self.assertEqual(r[0]['start'],rows[1]['time'])

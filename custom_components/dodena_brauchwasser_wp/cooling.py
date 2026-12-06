@@ -67,32 +67,46 @@ class Cooling:
             if slot is not None:self.sent_slot=slot
 
 
-def intervals(rows, volume):
+def intervals(rows, volume, reasons=None):
     groups={}
     for r in rows:
-        if r.get('cooling_session') and r.get('mode')=='Standby':
+        if r.get('mode')!='Standby':continue
+        if r.get('cooling_session'):
             groups.setdefault(r['cooling_session'], []).append(r)
+        elif reasons is not None:reasons[r['time']]='no_cooling_session'
     results=[]
+    def note(row,reason):
+        if reasons is not None:reasons[row['time']]=reason
     for session, group in groups.items():
         group.sort(key=lambda r:parse_time(r['time']))
-        # Consecutive 30-minute confirmations can be combined. Do not count
-        # overlapping pairs or bridge an interval with unknown water draw.
-        a=group[0]
-        for b in group[1:]:
+        a=None
+        # Consecutive confirmed draw-free observations can be combined.
+        for b in group:
+            ib=numeric(b.get('cooling_room_integral'));t2=numeric(b.get('water'))
+            if b.get('extended_conditions_stable') is False:
+                note(b,'extended_capture_unstable');a=None;continue
+            if ib is None or t2 is None:
+                note(b,'input_missing');a=None;continue
+            if a is None:
+                note(b,'first_eligible_measurement_in_session');a=b;continue
             if b.get('no_draw') is not True:
-                a=b;continue
+                note(b,'no_draw_not_confirmed');a=b;continue
             hours=(parse_time(b['time'])-parse_time(a['time']))/3600
-            if hours>24:a=b;continue
-            if hours<1:continue
-            ia,ib=numeric(a.get('cooling_room_integral')),numeric(b.get('cooling_room_integral'))
-            t1,t2=numeric(a.get('water')),numeric(b.get('water'))
-            if None in (ia,ib,t1,t2):a=b;continue
+            if not 0<hours<=24:
+                note(b,'interval_outside_time_range');a=b;continue
+            if hours<1:
+                note(b,'interval_too_short');continue
+            ia=numeric(a.get('cooling_room_integral')); t1=numeric(a.get('water'))
             room=(ib-ia)/(hours*3600)
-            if not -10<=room<=50 or t2-room<5 or t2>t1+.3:a=b;continue
-            if t1-t2<.3:continue
+            if not -10<=room<=50 or t2-room<5 or t2>t1+.3:
+                note(b,'ambient_or_temperature_inconsistent');a=b;continue
+            if t1-t2<.3:
+                note(b,'temperature_drop_too_small');continue
             u=volume*1.163*math.log((t1-room)/(t2-room))/hours
             if .1<=u<=5:
                 results.append(dict(session=session,start=a['time'],end=b['time'],hours=hours,u=u,room=room))
+                note(b,'cooling_interval_eligible')
+            else:note(b,'heat_loss_outside_model_range')
             a=b
     return results
 

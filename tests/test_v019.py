@@ -141,7 +141,7 @@ class Notify019(unittest.IsolatedAsyncioTestCase):
     async def test_quiet_and_restart_throttle(self):
         c,n=self.make();c.config.update(quiet_start='22:00:00',quiet_end='08:00:00');await n.tick(BASE);self.assertIsNone(n.token)
         self.assertTrue(quiet(c.config,BASE));self.assertFalse(quiet({'quiet_start':'00:00','quiet_end':'00:00'},BASE))
-        c.config['quiet_end']='06:00';n.last=BASE.timestamp()-1200;await n.tick(BASE);self.assertIsNone(n.token)
+        c.config['quiet_end']='06:00';c.db.data['last_request_or_measurement']=BASE.timestamp()-1200;await n.tick(BASE);self.assertIsNone(n.token)
         await n.tick(BASE+timedelta(minutes=10));self.assertIsNotNone(n.token)
 
 class Config019(unittest.IsolatedAsyncioTestCase):

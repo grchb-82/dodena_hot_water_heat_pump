@@ -76,6 +76,16 @@ class Smoke(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn('messanfrage_wiederholen',by_key);self.assertEqual(by_key['setting_target']._attr_native_step,1);self.assertEqual(by_key['setting_hysteresis']._attr_native_step,1);self.assertIsNone(by_key['messung_speichern']._attr_entity_category);self.assertEqual(by_key['anode']._attr_entity_category,'config')
                 await c.change('push_heating',True);states[config['power']]=state(249,'W');clock.value+=timedelta(seconds=30);await c.update()
                 self.assertEqual(c.values['betriebszustand'],'Wärmepumpe');self.assertFalse(c.values['messanfrage_offen'])
+                # New config entities: persist individually, reject bad values and roll back failed saves.
+                heating_interval=by_key['calibration_interval_heating']; cooling_interval=by_key['calibration_interval_cooling']
+                self.assertEqual(heating_interval._attr_entity_category,'config')
+                self.assertEqual((heating_interval.native_value,cooling_interval.native_value),(30,30))
+                await heating_interval.async_set_native_value(15);await cooling_interval.async_set_native_value(60)
+                self.assertEqual(c.db.store.data['calibration_intervals'],{'heating':15,'cooling':60})
+                with self.assertRaises(HAError):await cooling_interval.async_set_native_value(61)
+                with patch.object(c.db,'save',new_callable=AsyncMock,side_effect=OSError('disk error')):
+                    with self.assertRaises(OSError):await heating_interval.async_set_native_value(20)
+                self.assertEqual(heating_interval.native_value,15)
                 for _ in range(10):clock.value+=timedelta(seconds=30);await c.update()
                 self.assertTrue(c.values['messanfrage_offen']);token=c.notifications.token
                 for _ in range(2):clock.value+=timedelta(seconds=30);await c.update()
@@ -122,6 +132,7 @@ class Smoke(unittest.IsolatedAsyncioTestCase):
                 await c.snooze_maintenance();self.assertGreater(c.db.data['maintenance_snoozed_until'],clock.value.timestamp());await c.stop()
                 c2=coordinator.Core(hass,entry);c2.db.store.data=copy.deepcopy(c.db.store.data);await c2.start()
                 self.assertEqual(c2.config['target'],65);self.assertEqual(c2.config['hysteresis'],7)
+                self.assertEqual(c2.values['calibration_interval_heating'],15);self.assertEqual(c2.values['calibration_interval_cooling'],60)
                 self.assertEqual(c2.db.data['rows'],saved_rows);self.assertEqual(c2.values['wartung_anode_datum'],'2020-08');await c2.stop()
                 # Upgrade of an existing storage entry, then all new entity platforms.
                 entry.options={'profile':'ariston_nuos_primo_100','legacy_green':True,'room_upper':'sensor.test_upper','wp_limit':55,'heater_limit':65,'cop_initial':2.17}
@@ -189,6 +200,10 @@ class Smoke(unittest.IsolatedAsyncioTestCase):
                     e=by_key['calibration_number_'+k];self.assertIsNone(e.native_value);await e.async_set_native_value(v)
                 calls=len(hass.services.async_call.call_args_list);await by_key['extended_save'].async_press();self.assertEqual(len(hass.services.async_call.call_args_list),calls)
                 row=c3.db.data['rows'][-1];self.assertEqual(row['water'],47.1);self.assertEqual(row['L5'],-1.4);self.assertNotIn('room_upper',row);self.assertIsNone(row['L2']);self.assertEqual(row['source'],'extended');self.assertTrue(row['extended_conditions_stable']);self.assertIsNone(by_key['calibration_number_display'].native_value)
+                self.assertEqual(set(row['field_captures']),{'display','L1','L5'})
+                self.assertEqual(row['field_captures']['L1']['power'],0)
+                self.assertTrue(row['field_captures']['L5']['continuous'])
+                self.assertEqual(by_key['kalibrierung_lernstatus'].extra_state_attributes['letzte_messung']['time'],row['time'])
                 with self.assertRaises(HAError):await by_key['extended_save'].async_press()
                 display=by_key['calibration_number_display']; l1=by_key['calibration_number_L1']; l5=by_key['calibration_number_L5']
                 await display.async_set_native_value(54);self.assertEqual(display.native_value,54.)
@@ -238,7 +253,7 @@ class Smoke(unittest.IsolatedAsyncioTestCase):
                 states[config['power']]=state(1200,'W');clock.value+=timedelta(seconds=30);await c3.update();self.assertTrue(c3.pauses.active)
                 await by_key['fault_input'].async_set_value('H4');self.assertIn('blockiert',c3.values['fehlerbeschreibung']);await by_key['counter_input_L6'].async_set_value('123');self.assertEqual(c3.values['intern_L6'],123)
                 await by_key['entkalkung'].async_press();self.assertIn('entkalkung',c3.db.data['maintenance'])
-                for key in ('kennlinie','abkuehlkennlinie','heizstabkennlinie','interne_aufheizung','interne_abkuehlung'):
+                for key in ('kennlinie','abkuehlkennlinie','heizstabkennlinie','interne_aufheizung','interne_abkuehlung','interne_abkuehlung_relativ'):
                     self.assertTrue((await by_key[key].async_image()).startswith(b'<svg'))
                 await c3.stop();c4=coordinator.Core(hass,entry);c4.db.store.data=copy.deepcopy(c3.db.store.data);await c4.start()
                 self.assertEqual(c4.db.data['operation_mode'],'boost');self.assertEqual(c4.db.data['rows'],c3.db.data['rows']);self.assertEqual(c4.db.data['maintenance'],c3.db.data['maintenance']);await c4.stop()
@@ -277,6 +292,7 @@ class Smoke(unittest.IsolatedAsyncioTestCase):
                 states[other_config['power']]=state(0,'W');states[other_config['energy']]=state(4,'kWh')
                 c8=coordinator.Core(hass,second);await c8.start();hass.data[DOMAIN]={entry.entry_id:c7,second.entry_id:c8}
                 self.assertTrue(c8.db.data['enabled']);self.assertFalse(c8.db.data['push_heating']);self.assertEqual(c8.db.data['rows'],[])
+                self.assertEqual(c8.values['calibration_interval_heating'],30);self.assertEqual(c8.values['calibration_interval_cooling'],30)
                 self.assertNotEqual(c7.signal,c8.signal);self.assertNotEqual(c7.notifications.tag,c8.notifications.tag)
                 old_rows=copy.deepcopy(c7.db.data['rows']);old_csv=(Path(tmp)/'warmwasser_kalibrierung_dodena.csv').read_bytes()
                 self.assertTrue((Path(tmp)/'warmwasser_kalibrierung_dodena_second.csv').is_file())
@@ -291,7 +307,7 @@ class Smoke(unittest.IsolatedAsyncioTestCase):
                 with patch.object(coordinator,'confirm_scan',new_callable=AsyncMock) as confirmation:
                     await asyncio.gather(c7.on_tag(tag),c8.on_tag(tag));confirmation.assert_awaited_once_with(c8,'scanner','auto')
                 self.assertEqual(c7.db.data['operation_mode'],'green');self.assertEqual(c8.db.data['operation_mode'],'auto')
-                self.assertEqual(c8.db.data['rows'][-1]['estimate_version'],'0.1.14');self.assertEqual(c8.values['vorhersage_anzahl'],1)
+                self.assertEqual(c8.db.data['rows'][-1]['estimate_version'],'0.1.15');self.assertEqual(c8.values['vorhersage_anzahl'],1)
                 # V0.1.13: actual per-instance correction button, CSV, persistence and short restart.
                 buttons=[];await importlib.import_module(DOMAIN+'.button').async_setup_entry(hass,second,buttons.extend)
                 correction=next(e for e in buttons if e.key=='confirm_last_no_draw')

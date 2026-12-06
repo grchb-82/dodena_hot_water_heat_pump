@@ -17,7 +17,9 @@ def build_card(title, fields, lookup):
     add('sensor','temperatur_geschaetzt','Geschätzte Wassertemperatur')
     section('Messanfragen')
     add('switch','push_heating','Aufheizung')
+    add('number','calibration_interval_heating','Intervall Aufheizen (min)')
     add('switch','push_cooling','Abkühlung')
+    add('number','calibration_interval_cooling','Intervall Abkühlen (min)')
     add('button','messanfrage','Temperaturmessung anfordern')
     section('Manuelle Messung')
     if fields:
@@ -28,6 +30,7 @@ def build_card(title, fields, lookup):
         add('number','manual_temperature','Wassertemperatur (°C)')
         add('button','messung_speichern','Manuelle Wassertemperatur speichern')
     add('button','confirm_last_no_draw','Letzte Messung · keine WW-Entnahme bestätigen')
+    add('sensor','kalibrierung_lernstatus','Letzte Messung · Lernstatus')
     section('Validierung')
     add('sensor','modell_temperaturabdeckung','Temperaturabdeckung')
     for key,label in (('wp','Aufheizkennlinie'),('abkuehlung','Abkühlkennlinie'),('heizstab','Heizstabmodell'),('kombi','Kombimodell')):

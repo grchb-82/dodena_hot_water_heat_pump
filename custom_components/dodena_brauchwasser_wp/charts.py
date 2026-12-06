@@ -51,7 +51,14 @@ def heating_chart(rows,refs,model,report,values,config,combined_model=None,fit_r
         margin=max(15,(max(powers)-min(powers))*.2)
         xlo=max(xlo,10*math.floor((min(powers)-margin)/10));xhi=min(xhi,10*math.ceil((max(powers)+margin)/10))
     chart=Chart('DODENA · Leistungskennlinie','Elektrische Leistung (W)','Wassertemperatur (°C)',xlo,xhi,0,75,height=628 if other else 574)
-    chart.text(24,51,f"{active.get('type','Linear')} · {'validiert' if model and values.get('validierung_wp','Validiert')=='Validiert' else 'nicht validiert'} · Raum {room:.1f} °C",14)
+    metric=numeric(active.get('mae'))
+    if metric is None and not model:
+        from statistics import mean
+        points=[r for r in active.get('fit_point_weights',[]) if r.get('kind')=='manual']
+        errors=[abs(predict(active,{'power':r['power'],'room':r.get('room')})-r['water']) for r in points if r.get('room') is not None]
+        metric=mean(errors) if errors else None
+    suffix=f" · {'Validierungs-MAE' if model else 'Fit-MAE'} {metric:.1f} K" if metric is not None else ' · Fehler nicht bestimmbar'
+    chart.text(24,51,f"{active.get('type','Linear')} · {'validiert' if model and values.get('validierung_wp','Validiert')=='Validiert' else 'nicht validiert'} · Raum {room:.1f} °C"+suffix,12)
     colors=('#a4aeb8','#9b7ac5','#68a5ab','#b5a679','#a9b5c5')
     for i,rec in enumerate(other):
         m=rec.get('model')
