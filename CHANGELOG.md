@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.18
+
+- Confirm sustained power drops before inferring an unknown draw; cancel pending evidence on compressor interruptions or new temperature references.
+- Recover reserve estimates using coherent real readings and reconcile matching legacy transient-drop events.
+- Update regular calibration scheduling after eligible draw sessions.
+- Add selectable DODENA dashboard cards, visual device selection and guided draw calibration.
+- Add measured draw curves, session summaries, flow recommendations and outlet-zone diagnostics.
+- See [English release notes](docs/RELEASE_NOTES_v0.1.18.md).
+
 ## 0.1.17
 
 - Add experimental hot-water reserve prediction, configurable storage zones and persistent draw calibration.

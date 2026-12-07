@@ -8,6 +8,7 @@ class Sensor(Base,SensorEntity):
         super().__init__(core,key,name,icon); self._attr_native_unit_of_measurement=unit; self._attr_device_class=device; self._attr_state_class=state
         if key in ('temperatur_geschaetzt','temperatur_unsicherheit'):self._attr_suggested_display_precision=1
         if '_laufzeit_' in key: self._attr_suggested_display_precision=1
+        if key.startswith('warmwasservorrat_') and unit=='L':self._attr_suggested_display_precision=0
         if key not in ('temperatur_geschaetzt','betriebszustand','solltemperatur','leistung','raumtemperatur','restheizdauer','restenergie','temperatur_unsicherheit','temperatur_unsicherheit_status','zieltemperatur_effektiv','stromversorgung'):
             self._attr_entity_category=EntityCategory.DIAGNOSTIC
     @property
@@ -19,7 +20,14 @@ class Sensor(Base,SensorEntity):
             return {'prognose':self.core.reserve_values,'kalibrierung':state.get('model',{}),'hinweis':'Effektive Zonen L3/L1/L2, geometrische Zuordnung unbestätigt; ideale Entnahme ohne weitere Heizenergie. Keine garantierte Wassermenge.'}
         if self.key=='entnahme_status':
             state=self.core.db.data.get('reserve_profiles',{}).get(self.core.config['profile'],{});active=state.get('active') or {}
-            return {'messreihe':active.get('id'),'phase':active.get('phase'),'neustarts':active.get('restarts',0),'luecke':active.get('gap'),'csv_fehler':state.get('export_error') or self.core.db.data.get('draw_export_error')}
+            from .draw_guidance import guide
+            from .draw_analysis import summary
+            return {'messreihe':active.get('id'),'phase':active.get('phase'),'neustarts':active.get('restarts',0),'luecke':active.get('gap'),'csv_fehler':state.get('export_error') or self.core.db.data.get('draw_export_error'),
+                    'ablauf':guide(state,self.core.current['ts']), 'letzte_messreihe':summary(state)}
+        if self.key in ('entnahme_modell_status','entnahme_oberzone_status'):
+            from .draw_analysis import summary
+            state=self.core.db.data.get('reserve_profiles',{}).get(self.core.config['profile'],{})
+            return summary(state)
         if self.key=='referenzvergleich_status':
             report=self.core.db.data.get('reference_comparison_report',{})
             return {'validierung':report.get('validation',{}),'varianten':{k:{j:v for j,v in m.items() if j!='model'} for k,m in report.get('variants',{}).items()},'hinweis':'Parallelvergleich, keine automatische Aktivierung.'}
@@ -63,7 +71,7 @@ class Sensor(Base,SensorEntity):
             from .quality import errors
             from .profile_loader import scoped
             rows=scoped(self.core.db.data['rows'],self.core.config['profile'])
-            return {'differenzierte_fehler':self.core.db.data.get('comparison_report',{}).get('errors',{}),'nach_betriebszustand':{mode:errors([r for r in rows if r.get('mode')==mode]) for mode in ('Waermepumpe','Heizstab','Kombibetrieb','Standby')},'seit_0_1_9':errors([r for r in rows if r.get('estimate_version') in ('0.1.9','0.1.10','0.1.11','0.1.12','0.1.13','0.1.14','0.1.15','0.1.16','0.1.17')]),'v0_1_10':errors([r for r in rows if r.get('estimate_version')=='0.1.10']),'v0_1_11':errors([r for r in rows if r.get('estimate_version')=='0.1.11']),'v0_1_12':errors([r for r in rows if r.get('estimate_version')=='0.1.12']),'v0_1_13':errors([r for r in rows if r.get('estimate_version')=='0.1.13'])}
+            return {'differenzierte_fehler':self.core.db.data.get('comparison_report',{}).get('errors',{}),'nach_betriebszustand':{mode:errors([r for r in rows if r.get('mode')==mode]) for mode in ('Waermepumpe','Heizstab','Kombibetrieb','Standby')},'seit_0_1_9':errors([r for r in rows if r.get('estimate_version') in ('0.1.9','0.1.10','0.1.11','0.1.12','0.1.13','0.1.14','0.1.15','0.1.16','0.1.17','0.1.18')]),'v0_1_10':errors([r for r in rows if r.get('estimate_version')=='0.1.10']),'v0_1_11':errors([r for r in rows if r.get('estimate_version')=='0.1.11']),'v0_1_12':errors([r for r in rows if r.get('estimate_version')=='0.1.12']),'v0_1_13':errors([r for r in rows if r.get('estimate_version')=='0.1.13'])}
         if self.key=='modell_temperaturabdeckung':
             from .coverage import temperature_coverage
             from .profile_loader import scoped
@@ -195,5 +203,12 @@ async def async_setup_entry(hass,entry,async_add_entities):
         ('referenz_reduced_ref','Kennlinie B · reduzierte Referenzen','chart-line','°C'),
         ('referenz_no_ref','Kennlinie C · nur reale Messungen','chart-line','°C')):add(key,label,icon,unit)
     if c.profile['calibration_fields']:
-        for key,label,unit in (('entnahme_status','Entnahme · Messreihe',None),('entnahme_liter','Entnahme · Gesamtmenge','L'),('entnahme_schritte','Entnahme · Messschritte',None),('entnahme_messreihen','Entnahme · gespeicherte Messreihen',None),('entnahme_letzte_temperatur','Entnahme · letzte Eimertemperatur','°C'),('entnahme_modell_status','Entnahme · Modellstatus',None)):add(key,label,'water-check',unit)
+        for key,label,unit in (('entnahme_status','Entnahme · Messreihe',None),('entnahme_liter','Entnahme · Gesamtmenge','L'),('entnahme_schritte','Entnahme · Messschritte',None),('entnahme_messreihen','Entnahme · gespeicherte Messreihen',None),('entnahme_letzte_temperatur','Entnahme · letzte Eimertemperatur','°C'),('entnahme_modell_status','Entnahme · Modellstatus',None),
+            ('entnahme_letzte_menge','Entnahme · letzte abgeschlossene Gesamtmenge','L'),
+            ('entnahme_letzte_warmmenge','Entnahme · letzte Menge bei mindestens Soll minus 1 K','L'),
+            ('entnahme_durchfluss_gemessen','Entnahme · gemessener Durchfluss','l/min'),
+            ('entnahme_durchfluss_vorschlag','Entnahme · empfohlene Durchflusseinstellung','l/min'),
+            ('entnahme_kaltvorlauf_gelernt','Entnahme · gelernter Kaltvorlauf','L'),
+            ('entnahme_lieferfaktor','Entnahme · effektiver Lieferfaktor',None),
+            ('entnahme_oberzone_status','Entnahme · virtuelle Auslaufzone (Untersuchung)',None)):add(key,label,'water-check',unit)
     async_add_entities(result)

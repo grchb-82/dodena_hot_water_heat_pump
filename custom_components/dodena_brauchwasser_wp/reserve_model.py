@@ -6,12 +6,11 @@ real piping, draw-induced mixing and recovery need independent measurements.
 """
 from math import exp
 from statistics import mean
-from .model import numeric, parse_time
-from .internal_models import real, value, coherent
+from .model import numeric
+from .reserve_evidence import latest_anchor, PROBES
 
 CAPACITY_WH_L_K = 1.163
 TARGETS = (35,38,40,45,50,55)
-PROBES = ('L3','L1','L2')
 SETTINGS = {
     'cold': (10.,5.,25.,.5,'°C','Kaltwasserzulauftemperatur'),
     'flow': (8.,3.,20.,.5,'l/min','Duschdurchfluss'),
@@ -222,29 +221,7 @@ def fit_series(series, options):
             'fit_score':round(loss(weights,factor,train),3),'volume_identifiable':fitted}
 
 
-def latest_anchor(rows, series, now):
-    anchors=[]
-    for row in reversed(rows):
-        if not real(row) or temps(row) is None or not coherent(row,('display',*PROBES)):
-            continue
-        ts=parse_time(row['time']); display=value(row,'display')
-        if 0<=now-ts<=21600 and display is not None:
-            anchors.append((ts,temps(row),display,row.get('mode'),row.get('physical_cycle'),'calibration')); break
-    for s in reversed(series):
-        if s.get('aborted'):
-            continue
-        for step in reversed(s.get('steps',[])):
-            t=temps(step.get('fields',{})); ts=numeric(step.get('saved_at')); snap=step.get('saved_snapshot',{})
-            if t is not None and ts is not None and 0<=now-ts<=21600 and step.get('coherent') and not step.get('corrected'):
-                anchors.append((ts,t,numeric(step.get('estimate_at_save')),snap.get('mode'),snap.get('cycle'),'draw')); break
-        if anchors and anchors[-1][-1]=='draw':break
-        initial=s.get('initial',{}); ts=numeric(s.get('started_at')); t=temps(initial.get('fields',{})); snap=initial.get('snapshot',{})
-        if not s.get('steps') and t is not None and ts is not None and 0<=now-ts<=21600 and initial.get('coherent'):
-            anchors.append((ts,t,numeric(initial.get('estimate')),snap.get('mode'),snap.get('cycle'),'draw'));break
-    return max(anchors,key=lambda a:a[0],default=None)
-
-
-def forecast(data, rows, series, volume, target, estimate, snapshot, cycle, now, suspected_draw=False,internal=None,stable_runtime=0.):
+def forecast(data, rows, series, volume, target, estimate, snapshot, cycle, now, suspected_draw=False,internal=None,stable_runtime=0.,anchor_cutoff=None,recovery=None):
     """Always identify assumptions; with invalid observations return unavailable."""
     opts=settings(data); model=data.get('model') or {}
     cold=opts['cold']; t=numeric(estimate)
@@ -254,13 +231,15 @@ def forecast(data, rows, series, volume, target, estimate, snapshot, cycle, now,
     if suspected_draw:
         result['status']='Unsicher · mögliche ungemessene Entnahme'; return result
     anchor=latest_anchor(rows,series,now)
+    if anchor and anchor_cutoff is not None and anchor['observed_from']<anchor_cutoff:
+        anchor=None
     # Use the known manual probes only while recent and thermally plausible.
     # No continuous internal sensor is implied. An old anchor or a phase
     # change falls back to a homogeneous, explicitly provisional estimate.
     basis='homogeneous_assumption'; temperatures=[t]*3
     internal=(internal or {}).get('fields',{})
     if anchor:
-        ts,probe,base,mode,anchor_cycle,source=anchor
+        ts,probe,base,mode,anchor_cycle,source=(anchor[k] for k in ('at','temperatures','base','mode','cycle','source'))
         same_cycle=anchor_cycle is not None and anchor_cycle==(cycle or {}).get('id') and not (cycle or {}).get('gap_count')
         if base is not None and (same_cycle or now-ts<=300):
             temperatures=[v+(t-base) for v in probe]; basis=source+'_shifted'
@@ -284,10 +263,12 @@ def forecast(data, rows, series, volume, target, estimate, snapshot, cycle, now,
     status='Initial · homogene Annahme' if basis=='homogeneous_assumption' else 'Vorläufig · interne Temperaturreferenz'
     if model.get('series'):
         status='Kalibriert · experimentell' if model.get('volume_fitted') or model.get('lead_fitted') or model.get('delivery_fitted') else 'Vorläufig · Entnahmedaten vorhanden'
-        if anchor and basis.endswith('_shifted') and model.get('validated') and abs(opts['target']-model.get('tested_target',-100))<=.5 and abs(cold-model.get('cold',-100))<=2 and now-anchor[0]<=300:
+        if anchor and basis.endswith('_shifted') and model.get('validated') and abs(opts['target']-model.get('tested_target',-100))<=.5 and abs(cold-model.get('cold',-100))<=2 and now-anchor['at']<=300:
             status='Validiert im Testbereich · aktuelle Schätzung'
     if basis=='homogeneous_assumption' and model.get('series'):status+=' · homogene Annahme'
+    if recovery=='assumed_heating_end':status='Vorläufig · angenommenes Heizende'
+    elif recovery=='validated_local_heating':status='Vorläufig · interne Heizmodelle nach möglicher Entnahme'
     result.update(status=status,temperatures=[round(temp,1) for _,temp in z],weights=weights,liters=liters,duschdauer=round(duration,1) if duration is not None else None,
                   energy=round(energy,3),fill=round(min(100.,max(0.,energy*1000/(volume*CAPACITY_WH_L_K*(target-cold))*100)),1),
-                  average=round(sum(v*temp for v,temp in z)/volume,1),lead=round(lead,2),basis=basis,delivery_factor=factor,validated_target=model.get('tested_target') if model.get('validated') else None)
+                  average=round(sum(v*temp for v,temp in z)/volume,1),lead=round(lead,2),basis=basis,delivery_factor=factor,reference=anchor,validated_target=model.get('tested_target') if model.get('validated') else None)
     return result

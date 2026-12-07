@@ -13,6 +13,9 @@ from .internal_models import real
 from .profile_loader import scoped
 from .quality import training_rows
 from . import reference_comparison as refs
+from . import reserve_evidence as evidence
+from .draw_analysis import summary as draw_summary, measured_flow, latest_finished
+from .calibration_schedule import mark, last, phase
 
 
 def profile_state(core):
@@ -26,18 +29,32 @@ def running(core):
 def update(core,now,temperature,suspected):
     d=core.db.data; state=profile_state(core); snapshot=core.current; profile=core.config['profile']
     series=draw.series_for_export(state); active=state.get('active'); mode=(active or {}).get('phase')
-    # While an actual bucket is being filled or readings are pending, the
-    # unobserved volume invalidates the live reserve number.
-    if suspected:state['last_suspected_draw']=now.timestamp()
+    thermal=d.get('thermal',{})
     rows=scoped(d['rows'],profile);stable=core.pauses.stable_runtime(now.timestamp())
-    unresolved=False
-    if state.get('last_suspected_draw') and not suspected:
-        from .model_comparison import timestamp
-        recent=max([timestamp(r) or 0 for r in rows[-1:]]+[s.get('steps',[])[-1]['saved_at'] for s in series[-1:] if s.get('steps') and s['steps'][-1].get('coherent') and not s['steps'][-1].get('corrected') and not s.get('aborted') and not s.get('gap')]+[d.get('thermal',{}).get('end_applied') or 0,0])
-        unresolved=recent<state['last_suspected_draw'] and not (snapshot.get('mode')=='Waermepumpe' and stable>=300 and not snapshot.get('compressor_pause'))
-    result=reserve.forecast(state,rows,series,core.config['volume'],target_for(d,core.config,now),temperature,snapshot,core.physical_cycle,now.timestamp(),suspected or unresolved or mode in ('drawing','interrupted_draw','awaiting_values'),d.get('internal_models',{}),stable)
+    # Record the observed onset once. Known bucket draws have separate markers.
+    event=numeric(thermal.get('draw_event_ts'))
+    if suspected and not active and event is not None and event>(numeric(state.get('last_suspected_draw')) or 0.):
+        state['last_suspected_draw']=event;state['suspected_draw_version']=18
+    reason,cutoff,recovery=evidence.forecast_gate(state,rows,series,thermal,snapshot,now.timestamp(),stable,d.get('internal_models',{}),extended=bool(core.profile['calibration_fields']),suspected=suspected)
+    result=reserve.forecast(state,rows,series,core.config['volume'],target_for(d,core.config,now),temperature,snapshot,core.physical_cycle,now.timestamp(),reason is not None,d.get('internal_models',{}),stable,anchor_cutoff=cutoff,recovery=recovery)
+    if reason is not None:
+        result['status']='Unsicher · '+reason[0].lower()+reason[1:]
+    elif cutoff is not None and recovery in ('real_reference','display_reference','assumed_heating_end'):
+        # A recovered reference is not forgotten simply because the 6 h
+        # detailed probe anchor ages out. Future draws have newer cutoffs.
+        state['resolved_draw_through']=cutoff;state['resolved_draw_basis']=recovery
+    result.update(block_reason=reason,recovery=recovery,last_suspected_draw=state.get('last_suspected_draw'),last_known_draw=state.get('last_known_draw_ts'),legacy_draw_review=state.get('legacy_draw_review'))
     core.reserve_values=result
     v=draw.display_values(state)
+    if core.profile['calibration_fields']:
+        report=draw_summary(state)
+        v.update(entnahme_letzte_menge=report['liters'],
+                 entnahme_letzte_warmmenge=report['qualified_liters'],
+                 entnahme_durchfluss_gemessen=report['flow']['flow'],
+                 entnahme_durchfluss_vorschlag=report['flow']['setting'],
+                 entnahme_kaltvorlauf_gelernt=report['lead'],
+                 entnahme_lieferfaktor=report['delivery_factor'],
+                 entnahme_oberzone_status=report['outlet']['status'] if report['steps'] else 'Noch keine Messreihe')
     for key,value in reserve.settings(state).items():v['reserve_setting_'+key]=value
     for key in draw.FIELDS:v['draw_input_'+key]=state.get('draft',{}).get(key,{}).get('value')
     for key,spec in LOG_SETTINGS.items():v['telemetry_'+key]=d.get('telemetry_settings',{}).get(key,spec[0])
@@ -70,7 +87,11 @@ def measurement_metadata(core,snapshot,estimate,now,active=None,observer=None):
     observed=observer if observer is not None else d.get('thermal',{})
     gain=observed.get('power_model_weight')
     state=d.get('reserve_profiles',{}).get(cfg['profile'],{})
-    reserve_at_capture=reserve.forecast(state,rows,draw.series_for_export(state),cfg['volume'],target_for(d,cfg,now),estimate,snapshot,core.physical_cycle,now.timestamp(),now.timestamp()<observed.get('draw_until',0),d.get('internal_models',{}),core.pauses.stable_runtime(now.timestamp()))
+    series=draw.series_for_export(state);stable=core.pauses.stable_runtime(now.timestamp())
+    suspect=bool(snapshot.get('mode')=='Waermepumpe' and now.timestamp()<observed.get('draw_until',0))
+    reason,cutoff,recovery=evidence.forecast_gate(state,rows,series,observed,snapshot,now.timestamp(),stable,d.get('internal_models',{}),extended=bool(core.profile['calibration_fields']),suspected=suspect)
+    reserve_at_capture=reserve.forecast(state,rows,series,cfg['volume'],target_for(d,cfg,now),estimate,snapshot,core.physical_cycle,now.timestamp(),reason is not None,d.get('internal_models',{}),stable,anchor_cutoff=cutoff,recovery=recovery)
+    if reason:reserve_at_capture.update(block_reason=reason,status='Unsicher · '+reason[0].lower()+reason[1:])
     target=target_for(d,cfg,now); selected=d.get('operation_mode','unknown'); _,program_h=next_program(now,cfg,selected)
     budget=max(0,cfg['time_w']-max(0.,now.timestamp()-core.heat_start)/3600) if selected=='auto' and core.heat_start is not None else (cfg['time_w'] if selected=='auto' else program_h)
     heater_only=snapshot.get('mode')=='Heizstab' and (estimate>=cfg['wp_limit'] or d.get('protection_state')=='frost' or (snapshot.get('air_proxy') is not None and not cfg['air_min']<=snapshot['air_proxy']<=cfg['air_max'])) if estimate is not None else False
@@ -101,9 +122,14 @@ async def command(core,action,key=None,value=None):
         now=dt_util.now();core.sample(now);core.refresh(now)
         d=core.db.data;state=profile_state(core);old=deepcopy(state);snap=draw.snapshot(core);estimate=core.values.get('temperatur_geschaetzt')
         old_telemetry=deepcopy(d.get('telemetry_settings',{}));old_range=d.get('longterm_range');old_no_draw=d.get('manual_no_draw',False);old_interval=deepcopy(d.get('heat_interval',{}))
+        old_context={k:deepcopy(d[k]) for k in ('thermal','calibration_phase_times','last_request_or_measurement') if k in d}
         field_error=None
         try:
             if action=='setting':draw.set_setting(state,key,value)
+            elif action=='use_flow':
+                flow=measured_flow(latest_finished(state,suitable=True))['setting']
+                if flow is None:raise ValueError('Keine geeignete Durchflussmessung vorhanden')
+                draw.set_setting(state,'flow',flow)
             elif action=='field':field_error=draw.set_field(state,key,value,snap['ts'],snap)
             elif action=='start':
                 if not core.profile['calibration_fields']:raise ValueError('Geräteprofil ohne interne Fühler')
@@ -111,15 +137,25 @@ async def command(core,action,key=None,value=None):
                 draw.start(state,snap,core.config['volume'],estimate,cop,model.get('heater_factor') or 1.)
                 state['active']['initial']['forecast_before']=deepcopy(core.reserve_values)
                 d['manual_no_draw']=False;d.setdefault('heat_interval',{})['valid']=False
+                anchor=evidence.series_anchor(state['active'])
+                if anchor:
+                    state['active']['initial']['observer_rebased']=True
+                    d['thermal']=evidence.restore_reference(d.get('thermal',{}),anchor,core.current)
             elif action=='begin':
-                state['last_suspected_draw']=snap['ts'];draw.begin(state,snap);state['active']['pending']['forecast_before']=deepcopy(core.reserve_values)
-            elif action=='end':draw.end(state,snap)
+                draw.begin(state,snap);state['last_known_draw_ts']=snap['ts'];state['active']['pending']['forecast_before']=deepcopy(core.reserve_values)
+            elif action=='end':
+                draw.end(state,snap);state['last_known_draw_ts']=snap['ts']
             elif action=='save':
                 correction=state.get('active',{}).get('phase')=='correction'
                 draw.save(state,snap,estimate)
                 if not correction:
                     step=state['active']['steps'][-1]
-                    step['forecast_after']=reserve.forecast(state,scoped(d['rows'],core.config['profile']),draw.series_for_export(state),core.config['volume'],target_for(d,core.config,now),estimate,snap,core.physical_cycle,snap['ts'],False,d.get('internal_models',{}),core.pauses.stable_runtime(snap['ts']))
+                    anchor=evidence.series_anchor(state['active'])
+                    if anchor:
+                        step['observer_rebased']=True
+                        d['thermal']=evidence.restore_reference(d.get('thermal',{}),anchor,core.current)
+                        estimate=anchor['display']
+                    step['forecast_after']=reserve.forecast(state,scoped(d['rows'],core.config['profile']),draw.series_for_export(state),core.config['volume'],target_for(d,core.config,now),estimate,snap,core.physical_cycle,snap['ts'],anchor is None,d.get('internal_models',{}),core.pauses.stable_runtime(snap['ts']))
             elif action=='clear':draw.clear(state,snap['ts'])
             elif action=='correct':draw.correct(state,snap['ts'])
             elif action in ('finish','abort'):
@@ -128,7 +164,14 @@ async def command(core,action,key=None,value=None):
                 detached=deepcopy(state)
                 await core.hass.async_add_executor_job(lambda:draw.finish(detached,snap,action=='abort',d.get('enabled',True)))
                 state.clear();state.update(detached)
-                if action=='abort':state['last_suspected_draw']=snap['ts']+0.001
+                if action=='abort':
+                    state['last_known_draw_ts']=snap['ts']+0.001
+                else:
+                    anchor=evidence.series_anchor(state['series'][-1])
+                    if anchor and 0<=snap['ts']-anchor['at']<=180 and anchor['mode']==snap['mode'] and anchor['cycle']==snap['cycle']:
+                        # Final readings already anchor the observer at their save time.
+                        # Mark the actual observation, not the later fit/completion time.
+                        mark(d,snap['mode'],max(anchor['at'],last(d,phase(snap['mode']))))
                 d['manual_no_draw']=False;d.setdefault('heat_interval',{})['valid']=False
             elif action=='range':
                 if value not in ('24 h','7 Tage','30 Tage','90 Tage'):raise ValueError('Ungültiger Zeitraum')
@@ -144,6 +187,9 @@ async def command(core,action,key=None,value=None):
             await core.db.save()
         except Exception as exc:
             state.clear();state.update(old);d['telemetry_settings']=old_telemetry;d['manual_no_draw']=old_no_draw;d['heat_interval']=old_interval
+            for k in ('thermal','calibration_phase_times','last_request_or_measurement'):
+                if k in old_context:d[k]=old_context[k]
+                else:d.pop(k,None)
             if old_range is None:d.pop('longterm_range',None)
             else:d['longterm_range']=old_range
             if isinstance(exc,ValueError):raise HomeAssistantError(str(exc)) from exc
@@ -155,9 +201,9 @@ async def command(core,action,key=None,value=None):
             core.telemetry.event(core,'draw_'+action,{'series':(state.get('active') or (state.get('series') or [{}])[-1]).get('id')})
             try:await export_draw(core);state.pop('export_error',None)
             except Exception as exc:state['export_error']=type(exc).__name__
+        core.refresh(now)
         if action=='telemetry':
             core.telemetry.prune(snap['ts'],d.get('telemetry_settings',{}).get('log_days',30));await core.telemetry.flush(snap['ts'],True)
-        core.refresh(now)
         if field_error:raise HomeAssistantError(field_error)
 
 
@@ -169,3 +215,14 @@ async def refit(core):
     if state.get('fit_fingerprint')==repr(fingerprint):return
     state['model']=await core.hass.async_add_executor_job(reserve.fit_series,deepcopy(series),options)
     state['fit_fingerprint']=repr(fingerprint)
+
+
+def review_legacy_drop(core):
+    state=profile_state(core);d=core.db.data;profile=core.config['profile']
+    review=evidence.legacy_pause_evidence(state,scoped(d['rows'],profile),core.telemetry.data.get('events',[]),profile)
+    if review:
+        state['legacy_draw_review']=review
+        state.pop('last_suspected_draw',None)
+        thermal=d.get('thermal',{})
+        thermal.update(draw_until=0.,draw_candidate=None)
+    return review

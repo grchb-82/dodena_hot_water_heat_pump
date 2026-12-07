@@ -76,6 +76,7 @@ class Core:
         except Exception as exc:
             self.telemetry.error=type(exc).__name__
             _LOG.exception("Auxiliary telemetry load failed; existing store not overwritten")
+        reserve_runtime.review_legacy_drop(self)
         # Before updating the energy baseline, recover known pre-release phase metadata.
         if not self.db.data.get('cycle_checkpoint_initialized'):
             if 'cycle_checkpoint' not in self.db.data:
@@ -395,7 +396,7 @@ class Core:
         before,before_quality,before_uncertainty,_=observe(d,scoped(d['rows'],self.config['profile']),self.model,s,self.pauses.stable_runtime(now.timestamp()),self.config)
         active=self.model or provisional(training_rows(d,scoped(d['rows'],self.config['profile'])),scoped(d.get('references',[]),self.config['profile']),self.config['target'])
         row=dict(time=now.isoformat(),water=t,power=s['power'],room=s['room'],mode=s['mode'],runtime=self.runtime(now),request=request,device=device,usable=s['mode']=='Waermepumpe' and request_cycle==self.cycle_start and s['power'] is not None and s['room'] is not None,estimate_before=before,error_before=round(before-t,2),model_type=active.get('type','Linear'),source='manual' if device=='manuell in HA' else 'push')
-        row.update(physical_cycle=(self.physical_cycle or {}).get('id'),cycle_gap_seconds=(self.physical_cycle or {}).get('gap_seconds',0),cycle_gap_count=(self.physical_cycle or {}).get('gap_count',0),estimate_version='0.1.17',estimate_quality=before_quality,estimate_uncertainty=before_uncertainty)
+        row.update(physical_cycle=(self.physical_cycle or {}).get('id'),cycle_gap_seconds=(self.physical_cycle or {}).get('gap_seconds',0),cycle_gap_count=(self.physical_cycle or {}).get('gap_count',0),estimate_version='0.1.18',estimate_quality=before_quality,estimate_uncertainty=before_uncertainty)
         if not d.get('enabled',True):row['learning_deferred']=d.get('learning_generation')
         row['stable_runtime']=self.pauses.stable_runtime(now.timestamp())
         row['heat_runtime']=max(0.,now.timestamp()-self.heat_start) if self.heat_start is not None else -1

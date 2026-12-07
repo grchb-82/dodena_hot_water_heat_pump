@@ -1,9 +1,18 @@
+import logging
 from homeassistant.const import Platform
 from .const import DOMAIN
 from .coordinator import Core
 from .instances import conflict, entries
 from .profile_loader import single_room_settings
 PLATFORMS=[Platform.SENSOR,Platform.BINARY_SENSOR,Platform.SWITCH,Platform.BUTTON,Platform.NUMBER,Platform.IMAGE,Platform.SELECT,Platform.TEXT]
+async def async_setup(hass, config):
+    try:
+        from .frontend_registration import async_register_frontend
+        await async_register_frontend(hass)
+    except Exception:
+        logging.getLogger(__name__).exception('DODENA dashboard frontend setup failed; native entities remain available')
+    return True
+
 async def async_setup_entry(hass,entry):
     # Guard also entries restored or edited outside the normal config flow.
     from homeassistant.exceptions import ConfigEntryError

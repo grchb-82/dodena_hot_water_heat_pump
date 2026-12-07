@@ -8,7 +8,7 @@ from .profile_loader import scoped
 from .quality import training_rows
 from .entity import Base
 from .charts import heating_chart,cooling_chart,heater_chart
-from . import internal_charts, longterm_charts
+from . import internal_charts, longterm_charts, draw_charts
 
 class CurveImage(Base,ImageEntity):
     _attr_content_type='image/svg+xml'
@@ -26,6 +26,10 @@ class CurveImage(Base,ImageEntity):
         # Only invalidate the frontend image when relevant inputs change.
         v=self.core.values; d=self.core.db.data
         fingerprint=(self.core.config['profile'],v.get('modell_referenzbereich'),v.get('modell_fitbereich'),repr(d.get('reference_profile_repairs')),len(d['rows']),len(d.get('references',[])),d['rows'][-1]['time'] if d['rows'] else None,d.get('references',[])[-1]['ts'] if d.get('references') else None,v.get('raumtemperatur'),v.get('leistung') if self.key=='kennlinie' else None,v.get('temperatur_geschaetzt') if self.key=='kennlinie' else None,v.get('modell_typ'),v.get('waermeverlust_koeffizient'),v.get('einschalttemperatur'),self.core.config['target'],self.core.config['hysteresis'],repr(self.core.model),repr(d.get('model_report',[])),repr(d.get('combined_model')),repr(d.get('cop_model')),v.get('zieltemperatur_effektiv'),v.get('validierung_wp'),v.get('validierung_abkuehlung'),d.get('enabled'))
+        if self.key=='entnahmekennlinie':
+            state=d.get('reserve_profiles',{}).get(self.core.config['profile'],{})
+            series=state.get('active') or draw_charts.latest_finished(state) or {}
+            fingerprint=(self.core.config['profile'],series.get('id'),series.get('status'),len(series.get('steps',[])),repr(series.get('steps',[])[-1:]))
         if self.key=='referenzvergleich':fingerprint=(repr(d.get('reference_comparison_report',{})),v.get('raumtemperatur'),len(d['rows']))
         if self.key.startswith('langzeit_'):fingerprint=(d.get('longterm_range','7 Tage'),len(d['rows']),len(self.core.telemetry.data['events']),len(self.core.telemetry.data['samples']),self.core.current['ts']//300,repr(d.get('internal_models',{})))
         if self.key.startswith('interne_'):fingerprint=(self.core.config['profile'],repr(d.get('internal_models',{})),d.get('internal_models_error'))
@@ -35,7 +39,8 @@ class CurveImage(Base,ImageEntity):
     async def async_image(self):
         if self._rendered is None:
             c=self.core;d=c.db.data
-            if self.key=='referenzvergleich':self._rendered=longterm_charts.reference_chart(d.get('reference_comparison_report',{}),scoped(d['rows'],c.config['profile']),c.config,c.values.get('raumtemperatur'))
+            if self.key=='entnahmekennlinie':self._rendered=draw_charts.chart(d.get('reserve_profiles',{}).get(c.config['profile'],{}))
+            elif self.key=='referenzvergleich':self._rendered=longterm_charts.reference_chart(d.get('reference_comparison_report',{}),scoped(d['rows'],c.config['profile']),c.config,c.values.get('raumtemperatur'))
             elif self.key.startswith('langzeit_'):
                 rows=scoped(d['rows'],c.config['profile']);period=d.get('longterm_range','7 Tage');now=c.current['ts'];tz=dt_util.now().tzinfo
                 if self.key=='langzeit_kalibrierung':self._rendered=longterm_charts.timeline(rows,c.telemetry.data,now,period,c.config['profile'],tz)
@@ -49,4 +54,4 @@ class CurveImage(Base,ImageEntity):
         return self._rendered
 
 async def async_setup_entry(hass,entry,async_add_entities):
-    c=hass.data[DOMAIN][entry.entry_id];async_add_entities([CurveImage(c,'kennlinie','Leistungskennlinie'),CurveImage(c,'abkuehlkennlinie','Abkühlkennlinie'),CurveImage(c,'heizstabkennlinie','Heizstabkalibrierung'),CurveImage(c,'referenzvergleich','Leistungskennlinie · Referenzvergleich'),CurveImage(c,'langzeit_kalibrierung','Langzeit-Kalibrierungsübersicht')]+([CurveImage(c,'interne_aufheizung','Interne Aufheizkennlinien'),CurveImage(c,'interne_abkuehlung','Interne Abkühlkennlinien'),CurveImage(c,'interne_abkuehlung_relativ','Interne Abkühlung je Sitzung'),CurveImage(c,'langzeit_abkuehlraten','Langzeit-Abkühlraten'),CurveImage(c,'langzeit_schichtung','Langzeit-Temperaturschichtung')] if c.profile['calibration_fields'] else []))
+    c=hass.data[DOMAIN][entry.entry_id];async_add_entities([CurveImage(c,'kennlinie','Leistungskennlinie'),CurveImage(c,'abkuehlkennlinie','Abkühlkennlinie'),CurveImage(c,'heizstabkennlinie','Heizstabkalibrierung'),CurveImage(c,'referenzvergleich','Leistungskennlinie · Referenzvergleich'),CurveImage(c,'langzeit_kalibrierung','Langzeit-Kalibrierungsübersicht')]+([CurveImage(c,'interne_aufheizung','Interne Aufheizkennlinien'),CurveImage(c,'interne_abkuehlung','Interne Abkühlkennlinien'),CurveImage(c,'interne_abkuehlung_relativ','Interne Abkühlung je Sitzung'),CurveImage(c,'langzeit_abkuehlraten','Langzeit-Abkühlraten'),CurveImage(c,'langzeit_schichtung','Langzeit-Temperaturschichtung'),CurveImage(c,'entnahmekennlinie','Entnahmekennlinie · Messreihe')] if c.profile['calibration_fields'] else []))

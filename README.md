@@ -1,4 +1,4 @@
-# DODENA Hot Water Heat Pump – 0.1.17
+# DODENA Hot Water Heat Pump – 0.1.18
 
 ![DODENA Hot Water Heat Pump](custom_components/dodena_brauchwasser_wp/brand/icon.png)
 
@@ -24,9 +24,15 @@ Den vollständigen Ordner `custom_components/dodena_brauchwasser_wp` nach `/conf
 - Manuelle und automatische Kalibrierung, L1–L5-Auswertung mit eigenen Erfassungszeitpunkten und Leistungswerten, optionale Push-Messanfragen und NFC-Moduswahl.
 - Getrennte Kalibrierungsintervalle, direkte Gerätenavigation bei Push und nachvollziehbare Lernentscheidungen.
 - Energie- und Betriebsstatistik, Wartungshinweise, getrennte Daten pro Geräteinstanz.
-- Neun native Dashboard-Karten zum Export, ohne zusätzliche Custom Cards.
+- 14 direkt auswählbare DODENA-Dashboard-Karten (profilabhängig) mit visuellem Editor und optionalem YAML-Export.
 
-Unter Konfiguration „Dashboard-Karten exportieren“ drücken und den Inhalt der gewünschten `/config/dodena_dashboard_<entry_id>_<karte>.yaml` als manuelle Dashboard-Karte einfügen.
+## Dashboard-Karten hinzufügen
+
+Nach dem Neustart die HA-App bzw. den Browser vollständig neu laden. Im Dashboard auf **Bearbeiten → Karte hinzufügen** gehen, nach **DODENA** suchen und die gewünschte Karte auswählen. Bei mehreren Geräten im visuellen Karteneditor die passende Instanz wählen. Titel, Logo und je nach Karte kompakte Darstellung und Zusatzdetails sind einstellbar. Für den direkten Sprung zur Entnahmekalibrierung kann in der Vorratskarte ein lokaler Dashboard-Pfad eingetragen werden.
+
+Die Integration registriert die mitgelieferte JavaScript-Ressource bei speicherverwalteten Dashboard-Ressourcen automatisch. Wenn die automatische Registrierung nicht möglich ist, unter Einstellungen → Dashboards → Ressourcen die URL `/dodena_hot_water_heat_pump/dodena-cards.js?v=0.1.18` als JavaScript-Modul hinzufügen. Bei YAML-verwalteten Ressourcen die URL mit `type: module` in der bestehenden Lovelace-Ressourcenliste ergänzen; keine bestehende Ressourcenliste ersetzen. Danach das Frontend neu laden. Keine zusätzliche HACS-Frontend-Installation nötig.
+
+Alternativ unter Konfiguration „Dashboard-Karten exportieren“ drücken und die gewünschte `/config/dodena_dashboard_<entry_id>_<karte>.yaml` als manuelle Karte einfügen.
 
 ## Kalibrierungsintervalle und Diagnose
 
@@ -48,7 +54,9 @@ Experimentelle Energie-, Leistungs-, Hybrid-, Laufzeit- und L3-Vorhersagen werde
 
 ## Warmwasservorrat und Entnahmekalibrierung
 
-Nach dem Update die Dashboard-Karten erneut exportieren. Die Karte `warmwasservorrat` zeigt bereits Schätzwerte bei verfügbaren Eingangsgrößen. Für die Ariston-Profile stehen zusätzlich `entnahmekalibrierung` und `vorrat_einstellungen` bereit. Die Karten verwenden native HA-Entitäten; die tatsächlichen Entity-IDs werden beim Export eingesetzt.
+Wähle die Karten **DODENA Warmwasservorrat**, **DODENA Entnahmekalibrierung** und **DODENA Vorratsmodell-Einstellungen**. Die Entnahmekarte führt durch die Messphasen, zeigt fehlende Pflichtwerte und die verbleibende Qualitätszeit und bietet nur phasengerechte Aktionen an. Bereits abgeschlossene Messreihen werden mit Entnahmekennlinie und Modellparametern angezeigt. Unter Vorratsmodell-Einstellungen kann ein plausibler gemessener Durchfluss ausdrücklich übernommen werden; unplausible Füllzeiten fließen nicht in die Durchflussempfehlung ein.
+
+Ein Leistungsabfall wird erst nach anhaltender Beobachtung im stabilen Wärmepumpenbetrieb als mögliche Entnahme bewertet. Eine vollständige aktuelle, kohärente Temperaturmessung kann die Vorratsreferenz auch nach einer Entnahme wiederherstellen. Eine historische Fehlmarkierung wird nur bei passender gespeicherter Ereignisfolge korrigiert. Unbekannte Entnahmen und fehlende Beobachtungen bleiben Unsicherheitsgründe.
 
 1. Kaltwasserzulauftemperatur messen und einstellen; Standardwerte: 10 °C, 38 °C Duschtemperatur, 10 l je Eimer, 8 l/min Duschdurchfluss.
 2. Vor dem ersten Wasserbezug Display und L1–L3 (optional L4/L5) innerhalb von drei Minuten eingeben. Messreihe starten.
@@ -75,7 +83,7 @@ Ereignis- und Betriebsdatenaufbewahrung: standardmäßig 30 Tage, einstellbar 1�
 
 Die Betriebsart ist virtuell; sie steuert die Wärmepumpe nicht. Die geschätzte Temperatur ist kein Sicherheits- oder Hygienesensor. Nicht jede Wasserentnahme ist erkennbar. Modellfehler und Heizdauer sind keine garantierten Werte. Die lokale Testsuite ersetzt keinen Live-Test in Home Assistant oder Marketplace.
 
-[Release Notes (English)](docs/RELEASE_NOTES_v0.1.17.md) · [Änderungsprotokoll](CHANGELOG.md) · [Ausführliche deutsche Dokumentation und Versionshistorie](docs/README.de.history.md) · [English](docs/README.en.md)
+[Release Notes (English)](docs/RELEASE_NOTES_v0.1.18.md) · [Änderungsprotokoll](CHANGELOG.md) · [Ausführliche deutsche Dokumentation und Versionshistorie](docs/README.de.history.md) · [English](docs/README.en.md)
 
 ## Lizenz
 
