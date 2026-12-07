@@ -79,6 +79,22 @@ class ModelSetting(Base,NumberEntity):
     async def async_set_native_value(self,value):
         await self.core.set_model_setting(self.setting,value)
 
+class ReserveNumber(Base,NumberEntity):
+    _attr_mode=NumberMode.BOX
+    def __init__(self,core,key,name,action,spec,config=True):
+        super().__init__(core,key,name,'mdi:thermometer' if spec[4]=='°C' else 'mdi:tune-variant')
+        self.action=action;self.parameter=key.removeprefix('reserve_setting_').removeprefix('draw_input_').removeprefix('telemetry_')
+        _,self._attr_native_min_value,self._attr_native_max_value,self._attr_native_step,self._attr_native_unit_of_measurement,_=spec
+        if config:self._attr_entity_category=EntityCategory.CONFIG
+    @property
+    def native_value(self):return self.core.values.get(self.key)
+    @property
+    def extra_state_attributes(self):
+        if self.action!='field':return None
+        state=self.core.db.data.get('reserve_profiles',{}).get(self.core.config['profile'],{})
+        return {'eingabefehler':state.get('draft_errors',{}).get(self.parameter),'erfasst_um':state.get('draft',{}).get(self.parameter,{}).get('ts')}
+    async def async_set_native_value(self,value):await self.core.reserve_command(self.action,self.parameter,value)
+
 async def async_setup_entry(hass,entry,async_add_entities):
     c=hass.data[DOMAIN][entry.entry_id]
     configuration_category(hass,entry,'number',('calibration_interval_heating','calibration_interval_cooling'),EntityCategory.CONFIG)
@@ -86,3 +102,15 @@ async def async_setup_entry(hass,entry,async_add_entities):
     if extended:retire(hass,entry,'number',('manual_temperature',))
     manual=[] if extended else [ManualTemperature(c,'manual_temperature','Manuelle Wassertemperatur','mdi:thermometer')]
     async_add_entities(manual+[CalibrationInterval(c,"heating","Kalibrierungsintervall Aufheizen"),CalibrationInterval(c,"cooling","Kalibrierungsintervall Abkühlen")]+[ModelSetting(c,'setting_target','Solltemperatur · einstellen','mdi:thermometer','°C',5,75),ModelSetting(c,'setting_hysteresis','Schalthysterese · einstellen','mdi:thermometer-lines','K',1,60)]+[CalibrationTemperature(c,k) for k in c.profile['calibration_fields']])
+
+    from .reserve_model import SETTINGS
+    from .telemetry import LOG_SETTINGS
+    from .draw_calibration import FIELDS
+    extras=[ReserveNumber(c,'reserve_setting_'+k,spec[-1],'setting',spec) for k,spec in SETTINGS.items() if extended or not k.startswith('zone_')]
+    extras.extend(ReserveNumber(c,'telemetry_'+k,spec[-1],'telemetry',spec) for k,spec in LOG_SETTINGS.items())
+    if extended:
+        for k in FIELDS:
+            low,high=LIMITS.get(k,(0,75) if k=='bucket_temp' else (.1,50))
+            label='Entnahme · '+('Eimertemperatur' if k=='bucket_temp' else 'Tatsächliche Liter' if k=='liters' else LABELS[k])
+            extras.append(ReserveNumber(c,'draw_input_'+k,label,'field',(None,low,high,.1,'L' if k=='liters' else '°C',label),False))
+    async_add_entities(extras)

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.17
+
+- Add experimental hot-water reserve prediction, configurable storage zones and persistent draw calibration.
+- Learn effective delivery capacity and cold-start allowance from suitable draw series.
+- Add full, reduced and measured-only reference comparison curves and prospective error scoring.
+- Add chronological calibration, cooling-rate and stratification charts.
+- Extend calibration CSV snapshots and add event, optional operating-data and draw-series exports.
+- Add reserve and draw-calibration dashboard cards.
+- See [English release notes](docs/RELEASE_NOTES_v0.1.17.md).
+
 ## 0.1.16
 
 - Preserve plausible physical cycle continuity across restarts and separate observation gaps from learning intervals.

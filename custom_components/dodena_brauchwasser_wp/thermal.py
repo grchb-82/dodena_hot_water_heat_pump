@@ -35,6 +35,7 @@ def observe(data, rows, model, s, runtime, config):
     if (prev not in (None,'Unbekannt','Unklar') or old.get('compressor_pause')) and now-old.get('ts',now)<=90:
         t+=(heat-loss)*dt/3600/capacity
     quality='Thermisches Modell / unvalidiert'; uncertainty='Hoch'; draw=False
+    power_gain=0.; power_prediction=None; thermal_before_power=t
     if mode=='Waermepumpe' and p is not None and t<=config.get('wp_limit',75):
         strict=estimate(model,p,room,mode,runtime)
         if strict is not None:
@@ -52,10 +53,14 @@ def observe(data, rows, model, s, runtime, config):
             alpha=1-math.exp(-dt/300)
             correction=(min(config.get('wp_limit',75),clamp(predicted))-t)*alpha
             # Bound model corrections, not actual observed water draws.
-            t+=max(-dt/120,min(dt/120,correction))
+            applied=max(-dt/120,min(dt/120,correction))
+            difference=min(config.get('wp_limit',75),clamp(predicted))-t
+            power_prediction=min(config.get('wp_limit',75),clamp(predicted))
+            power_gain=applied/difference if difference else 0.
+            t+=applied
             if abs(correction)>dt/120 and dt>0:quality+=" / Korrektur begrenzt"
             draw=bool(prev=='Waermepumpe' and prev_p is not None and 0<dt<=90 and runtime>=300 and prev_p-p>=25)
-            if draw: t=min(t,clamp(predicted)); quality+=' / mögliche Entnahme'
+            if draw: t=min(t,clamp(predicted)); quality+=' / mögliche Entnahme'; power_gain=None
         else: quality='Anlauf / thermische Näherung'
     elif s.get('compressor_pause') and mode!='Heizstab':
         quality='Kompressorpause / thermische Abkühlung'; uncertainty='Hoch / mögliche Abtauung'
@@ -63,6 +68,7 @@ def observe(data, rows, model, s, runtime, config):
         end=data.get('confirmed_end_ts')
         if end is not None and end!=old.get('end_applied') and now-end<=90 and data.get('confirmed_end_confidence','plausible_end')=='plausible_end':
             t=target
+            power_gain=None
             old['end_applied']=end
             uncertainty='Angenommenes reguläres Heizende'
         quality='Standby / Abkühlmodell, Entnahmen unbekannt'
@@ -76,15 +82,16 @@ def observe(data, rows, model, s, runtime, config):
             if combo and combo['pmin']<=s['wp_power']<=combo['pmax']:
                 predicted=min(config.get('wp_limit',75),clamp(predict(combo,dict(power=s['wp_power'],room=room))))
                 # Conservative, gradual contribution of independent combined fit; thermal energy still counts both sources.
+                power_gain=(1-math.exp(-dt/300))*.35; power_prediction=predicted
                 t+=(predicted-t)*(1-math.exp(-dt/300))*.35
                 quality+=' / separate Kombikennlinie'
     elif mode in ('Unbekannt','Unklar'): quality='Messdaten unsicher / letzter Modellwert'
     # Apply each real observation once, including standby measurements.
     seen=old.get('measurement'); stamp=latest['time'] if latest else None
     if latest and stamp!=seen:
-        t=latest['water']; quality='Manuelle Messung / Referenz'; uncertainty='Messwert zum Erfassungszeitpunkt'
+        t=latest['water']; quality='Manuelle Messung / Referenz'; uncertainty='Messwert zum Erfassungszeitpunkt'; power_gain=None
     draw_until=now+120 if draw else old.get('draw_until',0)
     draw=mode=='Waermepumpe' and now<draw_until
     t=clamp(t)
-    data['thermal']=dict(temperature=t,ts=now,mode=mode,power=p,runtime=runtime,compressor_pause=bool(s.get('compressor_pause')),heater_nominal=s.get('heater_nominal',config.get('heater_power',1200)),measurement=stamp,draw_until=draw_until,quality=quality,uncertainty=uncertainty,end_applied=old.get('end_applied'))
+    data['thermal']=dict(temperature=t,ts=now,mode=mode,power=p,runtime=runtime,compressor_pause=bool(s.get('compressor_pause')),heater_nominal=s.get('heater_nominal',config.get('heater_power',1200)),measurement=stamp,draw_until=draw_until,quality=quality,uncertainty=uncertainty,end_applied=old.get('end_applied'),power_model_weight=power_gain,thermal_model_weight=1-power_gain if power_gain is not None else None,thermal_before_power=thermal_before_power,power_prediction=power_prediction)
     return round(t,1),quality,uncertainty,draw

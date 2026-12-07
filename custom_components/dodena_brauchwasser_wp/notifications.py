@@ -27,6 +27,8 @@ class Notifications:
             await self.send('clear_notification',phones=self.sent_phones,data={'tag':self.tag}); self.sent_phones=None
     async def tick(self,now,force=False,manual=False):
         c=self.core; ts=now.timestamp(); eligible=c.home and not quiet(c.config,now)
+        if isinstance(c.db.data.get('reserve_profiles',{}).get(c.config.get('profile'),{}).get('active'),dict):
+            await self.clear(); return
         cooling=getattr(c,'cooling',None); mode=c.current['mode']
         if self.token and (not eligible or ts>=self.expires or (not self.manual and not needs_measurement(c,mode)) or mode!=self.request_mode or (mode!='Standby' and c.cycle_start!=self.request_cycle) or (mode=='Standby' and (cooling.session if cooling else None)!=self.request_session) or c.current.get('compressor_pause')):await self.clear()
         if not eligible or self.token:return

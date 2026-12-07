@@ -1,4 +1,4 @@
-# DODENA Hot Water Heat Pump – 0.1.16
+# DODENA Hot Water Heat Pump – 0.1.17
 
 ![DODENA Hot Water Heat Pump](custom_components/dodena_brauchwasser_wp/brand/icon.png)
 
@@ -46,11 +46,36 @@ Die Diagnoseentitäten für Betriebszyklus, Modellvergleich und Temperaturschich
 
 Experimentelle Energie-, Leistungs-, Hybrid-, Laufzeit- und L3-Vorhersagen werden ausschließlich diagnostisch ausgewertet. Sie werden vor der Kalibrierung erfasst und mit dem tatsächlichen Messwert verglichen. Datengetriebene Kandidaten benötigen mehrere unabhängige Zyklen und ausreichende Messwertabdeckung. Energiegestützte Vergleiche erfordern eine gültige Beobachtung und bestätigte Entnahmefreiheit. Fehlende historische Vorhersagen werden nicht nachträglich als unabhängige Validierung ausgegeben.
 
+## Warmwasservorrat und Entnahmekalibrierung
+
+Nach dem Update die Dashboard-Karten erneut exportieren. Die Karte `warmwasservorrat` zeigt bereits Schätzwerte bei verfügbaren Eingangsgrößen. Für die Ariston-Profile stehen zusätzlich `entnahmekalibrierung` und `vorrat_einstellungen` bereit. Die Karten verwenden native HA-Entitäten; die tatsächlichen Entity-IDs werden beim Export eingesetzt.
+
+1. Kaltwasserzulauftemperatur messen und einstellen; Standardwerte: 10 °C, 38 °C Duschtemperatur, 10 l je Eimer, 8 l/min Duschdurchfluss.
+2. Vor dem ersten Wasserbezug Display und L1–L3 (optional L4/L5) innerhalb von drei Minuten eingeben. Messreihe starten.
+3. Dusche auf die Zieltemperatur stellen. Vor dem Öffnen „Eimerfüllung beginnen“, bei erreichtem Volumen „Eimerfüllung beendet“ drücken. Den ersten kalten Vorlauf mit auffangen, nicht vorher ablaufen lassen.
+4. Eimerinhalt durchmischen und seine tatsächliche Durchschnittstemperatur messen. Tatsächliche Liter, Display und möglichst L1–L5 zügig eingeben. Messschritt speichern. Schritte und Pausen möglichst kurz halten; die Wärmepumpe darf normal weiterlaufen.
+5. Bis zum Temperaturabfall nach einer ausreichend warmen Phase fortfahren; Messreihe abschließen. Alternativ abbrechen. Die gespeicherten Werte bleiben erhalten, aber unvollständige Reihen trainieren das Modell nicht.
+
+Erste vollständige geeignete Messreihen können wirksame Lieferkapazität und Kaltvorlauf kalibrieren. Die angenommene Fühlerreihenfolge L3/L1/L2 und normierten 30/40/30-Zonengewichte sind keine bestätigte Speichergeometrie. Eine gleichmäßig aufgeheizte Messreihe identifiziert die einzelnen Volumenanteile nicht eindeutig. Das Modell bewertet voneinander unabhängige spätere Reihen, bevor es eine Validierung im gemessenen Testbereich meldet. Bei Beobachtungslücken, unbekannten Entnahmen oder unzureichenden Eingängen können die Literwerte vorübergehend fehlen. Nach einem Neustart bleibt die Messreihe erhalten; eine nicht beobachtete Entnahme ist nicht für das Lernen geeignet. Während einer laufenden Entnahmereihe pausieren normale Kalibrierungsaufforderungen. Prognosen gelten für theoretische nutzbare Mischwassermenge ohne künftige Aufheizung; der kalte Vorlauf zählt nicht als Wasser mit Zieltemperatur. Die Duschdauer basiert auf dem konfigurierten Durchfluss.
+
+## Referenzvergleich und Langzeitaufzeichnung
+
+Die drei Vergleichskennlinien verwenden dieselben realen Lernmessungen und die bisherige, auf 20 % reduzierte oder keine automatische Referenzgewichtung. Vorhersagen werden vor der Kalibrierung mit Daten vor Beginn des aktuellen physischen Zyklus gebildet. Eine Empfehlung ist diagnostisch, keine automatische Modellumschaltung. Die Langzeitansicht verwendet die tatsächliche Zeitachse und zeigt nur vorhandene Beobachtungen. Zeiträume: 24 Stunden, 7, 30 oder 90 Tage.
+
+CSV-Dateien im Konfigurationsverzeichnis (weitere Instanzen erhalten ihren eigenen Namenssuffix):
+
+- `warmwasser_kalibrierung_dodena.csv`: Temperaturkalibrierungen, Referenzen, Modell- und Vorratssnapshots.
+- `warmwasser_ereignisse_dodena.csv`: beobachtete Betriebswechsel, Lücken, Modelländerungen und Entnahmeaktionen.
+- `warmwasser_betriebsdaten_dodena.csv`: optionale Betriebsaufzeichnung (standardmäßig aus; bei Aktivierung alle 5 Minuten, einstellbar 1–60 Minuten).
+- `warmwasser_entnahmekalibrierung_dodena.csv`: Ausgangsmessungen, einzelne Eimer und Modellanpassungen.
+
+Ereignis- und Betriebsdatenaufbewahrung: standardmäßig 30 Tage, einstellbar 1–90 Tage, zusätzlich maximal 10.000 Ereignisse und 30.000 Stichproben. Aufzeichnung und CSV-Ausgabe erfolgen lokal; die zusätzlichen Ereignis- und Betriebsdaten werden periodisch spätestens beim regulären Stoppen oder manuellen Export gesichert. Bei einem abrupten Ausfall können die jüngsten, noch nicht gespeicherten Einträge fehlen. Entnahmereihen und Kalibrierungen werden separat persistent gespeichert. Fehlende historische Modellzustände werden nicht rekonstruiert.
+
 ## Grenzen
 
 Die Betriebsart ist virtuell; sie steuert die Wärmepumpe nicht. Die geschätzte Temperatur ist kein Sicherheits- oder Hygienesensor. Nicht jede Wasserentnahme ist erkennbar. Modellfehler und Heizdauer sind keine garantierten Werte. Die lokale Testsuite ersetzt keinen Live-Test in Home Assistant oder Marketplace.
 
-[Release Notes (English)](docs/RELEASE_NOTES_v0.1.16.md) · [Änderungsprotokoll](CHANGELOG.md) · [Ausführliche deutsche Dokumentation und Versionshistorie](docs/README.de.history.md) · [English](docs/README.en.md)
+[Release Notes (English)](docs/RELEASE_NOTES_v0.1.17.md) · [Änderungsprotokoll](CHANGELOG.md) · [Ausführliche deutsche Dokumentation und Versionshistorie](docs/README.de.history.md) · [English](docs/README.en.md)
 
 ## Lizenz
 

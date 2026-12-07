@@ -14,13 +14,25 @@ class Sensor(Base,SensorEntity):
     def native_value(self):return self.core.values.get(self.key)
     @property
     def extra_state_attributes(self):
+        if self.key=='warmwasservorrat_status':
+            state=self.core.db.data.get('reserve_profiles',{}).get(self.core.config['profile'],{})
+            return {'prognose':self.core.reserve_values,'kalibrierung':state.get('model',{}),'hinweis':'Effektive Zonen L3/L1/L2, geometrische Zuordnung unbestätigt; ideale Entnahme ohne weitere Heizenergie. Keine garantierte Wassermenge.'}
+        if self.key=='entnahme_status':
+            state=self.core.db.data.get('reserve_profiles',{}).get(self.core.config['profile'],{});active=state.get('active') or {}
+            return {'messreihe':active.get('id'),'phase':active.get('phase'),'neustarts':active.get('restarts',0),'luecke':active.get('gap'),'csv_fehler':state.get('export_error') or self.core.db.data.get('draw_export_error')}
+        if self.key=='referenzvergleich_status':
+            report=self.core.db.data.get('reference_comparison_report',{})
+            return {'validierung':report.get('validation',{}),'varianten':{k:{j:v for j,v in m.items() if j!='model'} for k,m in report.get('variants',{}).items()},'hinweis':'Parallelvergleich, keine automatische Aktivierung.'}
         if self.key=='betriebszyklus_status':
             return {'zyklus':self.core.physical_cycle,'beobachtungsluecken':self.core.db.data.get('cycle_observation_events',[])[-10:],'lernsegment':self.core.cooling.session,'hinweis':'Physischer Zyklus plausibel, Lernsegment separat.'}
         if self.key=='modellvergleich_status':
             d=self.core.db.data; report=d.get('comparison_report',{})
             return {'vergleich':report.get('prospective_comparison',{}),'energie_gegen_leistung':report.get('paired_energy_power',{}),'automatische_referenzen':report.get('references',{}),'kandidaten':d.get('comparison_models',{}),'modellwechsel':d.get('model_switches',[])[-20:],'historische_modelltypen':report.get('historical_model_types',{}),'hinweis':'Experimentell, nicht für die aktive Temperaturschätzung verwendet.'}
         if self.key=='temperaturschichtung_status':
-            return {'nach_betriebszustand':self.core.db.data.get('comparison_report',{}).get('stratification',{}),'hinweis':'Lokale Temperaturdifferenzen, kein tankweiter Energieinhalt.'}
+            fields=self.core.db.data.get('internal_models',{}).get('fields',{})
+            rates={k:fields.get(k,{}).get('cooling',{}).get('rate_k_h') for k in ('L1','L2','L3')}
+            ratios={f'{a}/{b}':round(rates[a]/rates[b],3) for a,b in (('L2','L1'),('L2','L3'),('L1','L3')) if rates[a] is not None and rates[b] is not None and rates[b]>0}
+            return {'nach_betriebszustand':self.core.db.data.get('comparison_report',{}).get('stratification',{}),'abkuehlraten_k_h':rates,'raten_verhaeltnisse':ratios,'hinweis':'Lokale Temperaturdifferenzen, kein tankweiter Energieinhalt.'}
         if self.key=='heizphase_min':
             return {'zyklus':self.core.physical_cycle,'hinweis':'Verstrichene Zeit des plausiblen Heizzyklus; beobachtete Sekunden separat.'}
         if self.key in ('heizzyklus_letzte_energie','heizzyklus_letzte_dauer','heizzyklus_letzter_heizstabanteil'):
@@ -51,7 +63,7 @@ class Sensor(Base,SensorEntity):
             from .quality import errors
             from .profile_loader import scoped
             rows=scoped(self.core.db.data['rows'],self.core.config['profile'])
-            return {'differenzierte_fehler':self.core.db.data.get('comparison_report',{}).get('errors',{}),'nach_betriebszustand':{mode:errors([r for r in rows if r.get('mode')==mode]) for mode in ('Waermepumpe','Heizstab','Kombibetrieb','Standby')},'seit_0_1_9':errors([r for r in rows if r.get('estimate_version') in ('0.1.9','0.1.10','0.1.11','0.1.12','0.1.13','0.1.14','0.1.15','0.1.16')]),'v0_1_10':errors([r for r in rows if r.get('estimate_version')=='0.1.10']),'v0_1_11':errors([r for r in rows if r.get('estimate_version')=='0.1.11']),'v0_1_12':errors([r for r in rows if r.get('estimate_version')=='0.1.12']),'v0_1_13':errors([r for r in rows if r.get('estimate_version')=='0.1.13'])}
+            return {'differenzierte_fehler':self.core.db.data.get('comparison_report',{}).get('errors',{}),'nach_betriebszustand':{mode:errors([r for r in rows if r.get('mode')==mode]) for mode in ('Waermepumpe','Heizstab','Kombibetrieb','Standby')},'seit_0_1_9':errors([r for r in rows if r.get('estimate_version') in ('0.1.9','0.1.10','0.1.11','0.1.12','0.1.13','0.1.14','0.1.15','0.1.16','0.1.17')]),'v0_1_10':errors([r for r in rows if r.get('estimate_version')=='0.1.10']),'v0_1_11':errors([r for r in rows if r.get('estimate_version')=='0.1.11']),'v0_1_12':errors([r for r in rows if r.get('estimate_version')=='0.1.12']),'v0_1_13':errors([r for r in rows if r.get('estimate_version')=='0.1.13'])}
         if self.key=='modell_temperaturabdeckung':
             from .coverage import temperature_coverage
             from .profile_loader import scoped
@@ -164,4 +176,24 @@ async def async_setup_entry(hass,entry,async_add_entities):
     for k,n,u in [("vorhersage_anzahl","Vorhersagefehler · Messungen",None),("vorhersage_mae","Vorhersagefehler · Mittel","°C"),("vorhersage_median","Vorhersagefehler · Median","°C"),("vorhersage_max","Vorhersagefehler · Maximum","°C"),("temperatur_vertrauen","Temperatur · Vertrauenswürdigkeit",None),("luftfeuchtigkeit","Luftfeuchtigkeit","%"),("luftindikator","Ansaugluft · Raumindikator","°C"),("umgebung_status","Umgebungsbedingungen",None),("umgebung_kalt_h","Betrieb bei niedriger Lufttemperatur","h"),("umgebung_ausserhalb_h","Betrieb außerhalb Luftbereich","h")]:add(k,n,"information-outline",u)
     for k,n in [("validierung_wp","Validierung Wärmepumpe"),("validierung_abkuehlung","Validierung Abkühlung"),("validierung_heizstab","Validierung Heizstab"),("validierung_kombi","Validierung Kombibetrieb")]:add(k,n,"check-decagram-outline")
     add("heizstab_ersatzbetrieb","Heizstab · möglicher temperaturbedingter Ersatzbetrieb","information-outline")
+    from .reserve_model import TARGETS
+    for t in TARGETS:add(f'warmwasservorrat_{t}',f'Mischwasser bei {t} °C · geschätzt','water','L')
+    for key,label,icon,unit in (
+        ('warmwasservorrat_status','Warmwasservorrat · Qualität','information-outline',None),
+        ('warmwasservorrat_energie','Thermischer Speicherinhalt · geschätzt','lightning-bolt','kWh'),
+        ('warmwasservorrat_fuellstand','Thermischer Speicherfüllstand · geschätzt','water-percent','%'),
+        ('warmwasservorrat_mitteltemperatur','Mittlere Speichertemperatur · geschätzt','thermometer','°C'),
+        ('warmwasservorrat_duschdauer','Duschdauer · geschätzt','shower-head','min'),
+        ('warmwasservorrat_zielmenge','Mischwasser bei eingestellter Temperatur · geschätzt','water','L'),
+        ('warmwasservorrat_zieltemperatur','Eingestellte Mischwassertemperatur','thermometer','°C'),
+        ('warmwasservorrat_oben','Effektive Zone L3 · geschätzt','thermometer','°C'),
+        ('warmwasservorrat_mitte','Effektive Zone L1 · geschätzt','thermometer','°C'),
+        ('warmwasservorrat_unten','Effektive Zone L2 · geschätzt','thermometer','°C'),
+        ('datenaufzeichnung_status','Datenaufzeichnung · Status','database-check',None),
+        ('referenzvergleich_status','Referenzvergleich · Status','chart-line',None),
+        ('referenz_full_ref','Kennlinie A · volle Referenzen','chart-line','°C'),
+        ('referenz_reduced_ref','Kennlinie B · reduzierte Referenzen','chart-line','°C'),
+        ('referenz_no_ref','Kennlinie C · nur reale Messungen','chart-line','°C')):add(key,label,icon,unit)
+    if c.profile['calibration_fields']:
+        for key,label,unit in (('entnahme_status','Entnahme · Messreihe',None),('entnahme_liter','Entnahme · Gesamtmenge','L'),('entnahme_schritte','Entnahme · Messschritte',None),('entnahme_messreihen','Entnahme · gespeicherte Messreihen',None),('entnahme_letzte_temperatur','Entnahme · letzte Eimertemperatur','°C'),('entnahme_modell_status','Entnahme · Modellstatus',None)):add(key,label,'water-check',unit)
     async_add_entities(result)

@@ -116,7 +116,7 @@ def early_valid(r):
     """Early stable readings can guide provisional fits, but not validated models."""
     return bool(valid(r) or (r.get('usable') and r.get('mode')=='Waermepumpe' and isinstance(r.get('runtime'),(int,float)) and r['runtime']>=60 and r.get('stable_runtime',r['runtime'])>=60 and isinstance(r.get('power'),(int,float)) and 100<=r['power']<=400 and isinstance(r.get('room'),(int,float)) and -10<=r['room']<=50 and 5<=r['water']<=75))
 
-def provisional_details(rows,refs,target):
+def provisional_details(rows,refs,target,reference_scale=1.):
     """Fit a provisional line to stable manual points and weak plausible heat-end references."""
     eligible=[r for r in rows if early_valid(r)]
     from .coverage import band
@@ -127,6 +127,7 @@ def provisional_details(rows,refs,target):
     ws=balanced_weights(stable,measurement_weight)
     pts=[(r['power'],r['water'],w) for r,w in zip(stable,ws)]
     automatic=weighted_references(refs,sum(w for _,_,w in pts))
+    if reference_scale!=1.:automatic=[dict(r,weight=r['weight']*reference_scale) for r in automatic if reference_scale>0]
     pts.extend((r['power'],r['water'],r['weight']) for r in automatic)
     if not pts:return dict(a=target-.25*280,b=.25,type='Annahme ohne Kalibrierung',pmin=280,pmax=280),[]
     sw=sum(w for _,_,w in pts); x=sum(p*w for p,t,w in pts)/sw; y=sum(t*w for p,t,w in pts)/sw

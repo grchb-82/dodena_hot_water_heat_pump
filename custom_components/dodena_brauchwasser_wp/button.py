@@ -21,6 +21,11 @@ class Button(Base,ButtonEntity):
         elif self.key=='modell_berechnen':await self.core.recalculate_model()
         elif self.key=='wartung_snooze':await self.core.snooze_maintenance()
         else:await self.core.maintenance(self.key)
+class DrawButton(Base,ButtonEntity):
+    def __init__(self,core,action,name,icon):
+        super().__init__(core,'draw_'+action,name,'mdi:'+icon);self.action=action
+    async def async_press(self):await self.core.reserve_command(self.action)
+
 async def async_setup_entry(hass,entry,async_add_entities):
     from homeassistant.helpers import entity_registry as er
     registry=er.async_get(hass)
@@ -31,3 +36,7 @@ async def async_setup_entry(hass,entry,async_add_entities):
     if hide:retire(hass,entry,'button',('messung_speichern',))
     manual=[] if hide else [Button(c,'messung_speichern','Manuelle Wassertemperatur · speichern','mdi:content-save')]
     async_add_entities([Button(c,'messanfrage','Temperaturmessung anfordern','mdi:message-question')]+manual+[Button(c,'confirm_last_no_draw','Letzte Messung · keine WW-Entnahme bestätigen','mdi:check-circle-outline'),Button(c,'csv_import','CSV erneut importieren','mdi:database-import'),Button(c,'csv_export','Kalibrierungsdaten exportieren','mdi:database-export'),Button(c,'dashboard_cards_export','Dashboard-Karten exportieren','mdi:view-dashboard-outline'),Button(c,'calibration_card_export','Kalibrierungskarte exportieren','mdi:card-text-outline'),Button(c,'modell_berechnen','Temperaturmodell neu berechnen','mdi:chart-line'),Button(c,'wartung_snooze','Wartungserinnerung 24 h zurückstellen','mdi:clock-outline')]+[Button(c,k,f'{MAINT_LABEL.get(k,k)} bestätigen','mdi:check-decagram') for k in dict.fromkeys(list(c.maintenance_intervals)+list(c.maintenance_events))]+([Button(c,'extended_save','Kal. 7 · Speichern','mdi:content-save'),Button(c,'extended_clear','Kal. 8 · Eingaben verwerfen','mdi:close-circle-outline')] if c.profile['calibration_fields'] else []))
+
+    if hide:
+        async_add_entities([DrawButton(c,k,n,i) for k,n,i in (
+            ('start','Entnahme · Messreihe starten','play-circle-outline'),('begin','Entnahme · Eimerfüllung beginnen','water-pump'),('end','Entnahme · Eimerfüllung beendet','water-check'),('save','Entnahme · Messschritt speichern','content-save'),('correct','Entnahme · letzten Schritt korrigieren','undo'),('clear','Entnahme · Eingaben verwerfen','close-circle-outline'),('finish','Entnahme · Messreihe abschließen','check-circle-outline'),('abort','Entnahme · Messreihe abbrechen','close-circle-outline'))])

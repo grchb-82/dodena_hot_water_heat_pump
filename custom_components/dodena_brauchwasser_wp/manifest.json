@@ -1,7 +1,7 @@
 {
   "domain": "dodena_brauchwasser_wp",
   "name": "DODENA Hot Water Heat Pump",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "config_flow": true,
   "documentation": "https://github.com/grchb-82/dodena_hot_water_heat_pump",
   "iot_class": "local_push",

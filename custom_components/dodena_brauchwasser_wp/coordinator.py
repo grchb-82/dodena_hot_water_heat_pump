@@ -23,6 +23,8 @@ from .cooling import Cooling, learn_loss, loss_values
 from .cooling_resume import checkpoint, restore
 from . import cycle_continuity as cycles
 from . import model_comparison as comparison
+from . import reserve_runtime, draw_calibration, reference_comparison
+from .telemetry import Telemetry
 from .measurement_correction import confirm
 from .internal_models import train as train_internal
 from .reference import References, learn_hysteresis
@@ -47,6 +49,7 @@ class Core:
         self.hass=hass; self.entry=entry; self.config=resolve(DEFAULTS,entry.data,entry.options); self.profile=profile_for(self.config["profile"]); self.extended_draft={}; self.extended_text={}; self.extended_errors={}; self.extended_context={}; self.capture_generation=0; self.calibration_report={}; self.heater_since=None
         self.db=Database(hass,entry); self.lock=asyncio.Lock(); self.unsubs=[]; self.closed=False
         self.physical_cycle=None; self.pending_cycle=None
+        self.telemetry=Telemetry(hass,entry); self._telemetry_restart=True; self.reserve_values={}; self.reference_live={}
         self.current=None; self.cycle_start=None; self.heat_start=None; self.home=False; self.model=None; self.values={}; self.warnings={}; self.since={}; self.last_save=0
         self.signal=f'{DOMAIN}_{entry.entry_id}'; self.notifications=Notifications(self); self.tags=TagRouter(self.config.get("nfc_tags",{}),self.profile["modes"])
         self.performance=Performance(); self.maintenance_intervals={**MAINTENANCE,**self.profile.get("maintenance",{})}; self.maintenance_events=self.profile.get("maintenance_events",[]); self.pauses=CompressorPauses(); self.cooling=Cooling(); self.references=References(); self.start_context=None; self.csv_dirty=True; self.csv_error=None; self.last_export_attempt=0
@@ -69,6 +72,10 @@ class Core:
         return dict(humidity=humidity,ts=now.timestamp(),keys=keys(now),power=p,energy=e,room=room,supply=supply,mode=mode,wp_power=wp,heater_power=he,heater_nominal=heater,wp_expected=expected)
     async def start(self):
         await self.db.load(); apply_saved(self.config,self.db.data)
+        try:await self.telemetry.load()
+        except Exception as exc:
+            self.telemetry.error=type(exc).__name__
+            _LOG.exception("Auxiliary telemetry load failed; existing store not overwritten")
         # Before updating the energy baseline, recover known pre-release phase metadata.
         if not self.db.data.get('cycle_checkpoint_initialized'):
             if 'cycle_checkpoint' not in self.db.data:
@@ -84,7 +91,8 @@ class Core:
         await self.db.save()
         if self.current['mode'] in ('Waermepumpe','Kombibetrieb'): self.cycle_start=now.timestamp()
         if self.current['mode'] in ('Waermepumpe','Heizstab','Kombibetrieb'): self.heat_start=now.timestamp()
-        self.pauses.sample(self.db.data,None,self.current,now); self.restore_physical_cycle(); self.restore_cooling(); self.refresh(now); await self.db.save()
+        self.pauses.sample(self.db.data,None,self.current,now); self.restore_physical_cycle(); self.restore_cooling(); draw_calibration.restart(reserve_runtime.profile_state(self),draw_calibration.snapshot(self)); self.refresh(now); await self.db.save()
+        await self.telemetry.flush(now.timestamp())
         self.unsubs.append(async_track_state_change_event(self.hass,list(dict.fromkeys(x for x in [self.config[k] for k in ('power','energy','room','humidity','supply','person')]+list(self.config.get('recipient_presence',{}).values()) if x)),self.on_state))
         self.unsubs.append(async_track_time_interval(self.hass,self.on_tick,timedelta(seconds=30)))
         self.unsubs.append(self.hass.bus.async_listen('mobile_app_notification_action',self.on_reply))
@@ -221,6 +229,16 @@ class Core:
         else:
             self.db.data.pop('internal_models',None);self.db.data.pop('internal_models_error',None)
         try:
+            await reserve_runtime.refit(self)
+        except Exception:
+            _LOG.exception('Reserve fit failed; stored draw measurements retained')
+        try:
+            self.db.data['reference_comparison_report']=await self.hass.async_add_executor_job(reference_comparison.report,rows,scoped(self.db.data.get('references',[]),self.config['profile']),min(self.config['target'],self.config['wp_limit']))
+            self.db.data.pop('reference_comparison_error',None)
+        except Exception as exc:
+            self.db.data['reference_comparison_error']=type(exc).__name__
+            _LOG.exception('Reference comparison fit failed; active model retained')
+        try:
             self.db.data['comparison_models']=await self.hass.async_add_executor_job(comparison.fit_candidates,rows,dict(self.config))
         except Exception as exc:
             self.db.data['comparison_error']=type(exc).__name__
@@ -231,6 +249,11 @@ class Core:
             self.db.data.setdefault('comparison_report',{})['references']=await self.hass.async_add_executor_job(comparison.reference_review,scoped(self.db.data['rows'],self.config['profile']),scoped(self.db.data.get('references',[]),self.config['profile']))
         except Exception:
             _LOG.exception('Automatic reference review failed')
+        if self.db.data.get('enabled',True):
+            try:
+                self.db.data['reference_comparison_report']=await self.hass.async_add_executor_job(reference_comparison.report,scoped(self.db.data['rows'],self.config['profile']),scoped(self.db.data.get('references',[]),self.config['profile']),min(self.config['target'],self.config['wp_limit']))
+                self.db.data.pop('reference_comparison_error',None)
+            except Exception as exc:self.db.data['reference_comparison_error']=type(exc).__name__
         path=self.hass.config.path(paths(self.entry)[1])
         try:
             await self.hass.async_add_executor_job(export,path,list(self.db.data['rows']),list(self.db.data.get('references',[])),dict(self.config))
@@ -238,10 +261,17 @@ class Core:
             self.csv_error=type(exc).__name__; self.csv_dirty=True
             _LOG.exception('CSV export failed; internal data preserved')
             return False
-        self.csv_error=None; self.csv_dirty=False; return True
+        self.csv_error=None; self.csv_dirty=False
+        try:
+            await reserve_runtime.export_draw(self)
+            self.db.data.pop('draw_export_error',None)
+        except Exception as exc:
+            self.db.data['draw_export_error']=type(exc).__name__
+            _LOG.exception('Draw CSV export failed; stored measurements retained')
+        return True
     async def export_now(self):
         async with self.lock:
-            ok=await self.export_data(); now=dt_util.now(); self.sample(now); self.refresh(now)
+            ok=await self.export_data(); now=dt_util.now(); self.sample(now); self.refresh(now); await self.telemetry.flush(now.timestamp(),True)
             if not ok:raise HomeAssistantError('CSV-Export fehlgeschlagen; interne Messungen bleiben erhalten')
     async def export_calibration_card(self):
         from homeassistant.helpers import entity_registry as er
@@ -321,7 +351,7 @@ class Core:
         old_refs=self.db.data.get('references',[]); last_ref=old_refs[-1].get('ts') if old_refs else None
         selected=self.db.data.get('operation_mode','unknown')
         target=target_for(self.db.data,self.config,now)
-        if not self.db.data['enabled'] or resumed or (mode=='Waermepumpe' and was_paused) or target>self.config['wp_limit'] or self.db.data.get('protection_state') or selected in ('off','p1','p2','p1_p2','boost'):
+        if reserve_runtime.running(self) or not self.db.data['enabled'] or resumed or (mode=='Waermepumpe' and was_paused) or target>self.config['wp_limit'] or self.db.data.get('protection_state') or selected in ('off','p1','p2','p1_p2','boost'):
             self.references=References()
             self.db.data.pop('confirmed_end_ts',None)
         else:
@@ -335,6 +365,7 @@ class Core:
             if self.heat_start is None:self.heat_start=now.timestamp()
         else:self.heat_start=None
         self.update_physical_cycle(old)
+        draw_calibration.observe(reserve_runtime.profile_state(self),draw_calibration.snapshot(self))
         previous_operation=self.db.data.get("operation_mode","unknown")
         update_operation(self.db.data,self.config,old,self.current,now,estimate,self.pauses.active)
         history(self.db.data,previous_operation,self.db.data.get("operation_mode","unknown"),self.db.data.get("operation_origin"),now)
@@ -351,6 +382,7 @@ class Core:
             if self.csv_dirty and now.timestamp()-self.last_export_attempt>=60:
                 await self.db.save(); await self.export_data(); self.refresh(now)
             await self.alerts(now)
+            await self.telemetry.flush(now.timestamp())
             if now.timestamp()-self.last_save>=60:
                 await self.db.save(); self.last_save=now.timestamp()
     def runtime(self,now):return max(0,now.timestamp()-self.cycle_start) if self.cycle_start is not None else -1
@@ -358,11 +390,12 @@ class Core:
         if self.pauses.active or self.pending_cycle is not None:return False
         return bool((self.db.data.get('rows') and self.db.data.get('heat_interval',{}).get('valid') and self.current['mode'] in HEAT) or (self.cooling.session and self.cooling.last_measurement) or (self.start_context and self.start_context.get('previous_measurement') and 0<=self.runtime(now)<=120))
     async def record(self,t,now,request,device,request_cycle,no_draw=False,extended=None):
+        if reserve_runtime.running(self):raise HomeAssistantError('Entnahmekalibrierung läuft; bitte die Entnahmekarte verwenden')
         s=self.current; d=self.db.data
         before,before_quality,before_uncertainty,_=observe(d,scoped(d['rows'],self.config['profile']),self.model,s,self.pauses.stable_runtime(now.timestamp()),self.config)
         active=self.model or provisional(training_rows(d,scoped(d['rows'],self.config['profile'])),scoped(d.get('references',[]),self.config['profile']),self.config['target'])
         row=dict(time=now.isoformat(),water=t,power=s['power'],room=s['room'],mode=s['mode'],runtime=self.runtime(now),request=request,device=device,usable=s['mode']=='Waermepumpe' and request_cycle==self.cycle_start and s['power'] is not None and s['room'] is not None,estimate_before=before,error_before=round(before-t,2),model_type=active.get('type','Linear'),source='manual' if device=='manuell in HA' else 'push')
-        row.update(physical_cycle=(self.physical_cycle or {}).get('id'),cycle_gap_seconds=(self.physical_cycle or {}).get('gap_seconds',0),cycle_gap_count=(self.physical_cycle or {}).get('gap_count',0),estimate_version='0.1.16',estimate_quality=before_quality,estimate_uncertainty=before_uncertainty)
+        row.update(physical_cycle=(self.physical_cycle or {}).get('id'),cycle_gap_seconds=(self.physical_cycle or {}).get('gap_seconds',0),cycle_gap_count=(self.physical_cycle or {}).get('gap_count',0),estimate_version='0.1.17',estimate_quality=before_quality,estimate_uncertainty=before_uncertainty)
         if not d.get('enabled',True):row['learning_deferred']=d.get('learning_generation')
         row['stable_runtime']=self.pauses.stable_runtime(now.timestamp())
         row['heat_runtime']=max(0.,now.timestamp()-self.heat_start) if self.heat_start is not None else -1
@@ -371,6 +404,8 @@ class Core:
         interval=d.get('heat_interval',{})
         row.update(heat_no_draw=bool(no_draw and d['rows']),heat_interval_valid=bool(interval.get('valid')),interval_wp_wh=interval.get('wp'),interval_heater_wh=interval.get('heater'),interval_loss_wh=interval.get('loss'))
         row['comparison_predictions']=self.comparison_forecasts(s,now,active) if extended is None else {}
+        if extended is None:
+            row.update(await self.measurement_metadata(s,before,now,active))
         if extended is not None:
             row.update(extended,source='extended')
             capture=self.extended_context.get('display',{}); captured_power=capture.get('power'); age=now.timestamp()-capture.get('ts',now.timestamp())
@@ -381,6 +416,10 @@ class Core:
             row.update(extended_delay_s=round(age,1),display_power=captured_power,display_capture_time=capture.get('ts'),field_capture_times={k:x.get('ts') for k,x in self.extended_context.items()},extended_conditions_stable=stable)
             row['field_captures']={k:{**{key:x.get(key) for key in ('ts','power','room','mode','runtime','stable_runtime','cooling_session','cooling_room_integral')},'continuous':x.get('generation')==self.capture_generation and 0<=now.timestamp()-x['ts']<=120 and x.get('mode')==s['mode']} for k,x in self.extended_context.items()}
             if stable:row['comparison_predictions']=capture.get('comparison_predictions',{})
+            # Keep metadata at the display submission instant; do not generate
+            # a hindsight forecast when the extended measurement is saved.
+            row.update(capture.get('v017_metadata',{}))
+            if not stable:row.pop('reference_comparison',None)
             if not stable:row.update(usable=False,combo_eligible=False,heat_no_draw=False)
             if not all(x['continuous'] for x in row['field_captures'].values()):no_draw=False
         row.update(self.cooling.metadata(no_draw))
@@ -413,6 +452,15 @@ class Core:
             return comparison.forecasts(d,rows,active,snapshot,self.runtime(now),self.pauses.stable_runtime(now.timestamp()),self.physical_cycle,self.config)
         except Exception:
             _LOG.exception('Experimental prediction failed; calibration retained')
+            return {}
+    async def measurement_metadata(self,snapshot,estimate,now,active=None,observer=None):
+        try:
+            if active is None:
+                rows=scoped(self.db.data['rows'],self.config['profile'])
+                active=self.model or provisional(training_rows(self.db.data,rows),scoped(self.db.data.get('references',[]),self.config['profile']),self.config['target'])
+            return await self.hass.async_add_executor_job(reserve_runtime.measurement_metadata,self,snapshot,estimate,now,active,observer)
+        except Exception:
+            _LOG.exception('Extended CSV snapshot failed; primary calibration retained')
             return {}
     def refresh(self,now):
         s=self.current; d=self.db.data; c=self.config; mode=s['mode']; day=d['periods']['tag']; rows=d['rows']; m=self.model
@@ -492,7 +540,19 @@ class Core:
         v['betriebszyklus_status']='Warte auf Eingangsdaten' if self.pending_cycle else 'Plausibel fortgesetzt' if (self.physical_cycle or {}).get('status')=='plausible_after_gap' else 'Beobachtet' if self.physical_cycle else 'Kein aktiver Zyklus'
         v['modellvergleich_status']='Berechnung fehlgeschlagen' if d.get('comparison_error') else 'Parallelmodelle · experimentell'
         v['temperaturschichtung_status']='Messwerte vorhanden' if d.get('comparison_report',{}).get('stratification') else 'Keine Messwerte'
-        self.values=v; async_dispatcher_send(self.hass,self.signal)
+        try:
+            v.update(reserve_runtime.update(self,now,temperature,draw))
+        except Exception:
+            self.reserve_values={};self.reference_live={}
+            v.update(warmwasservorrat_status='Berechnung fehlgeschlagen',referenzvergleich_status='Berechnung fehlgeschlagen')
+            _LOG.exception('Reserve forecast failed; primary temperature retained')
+        self.values=v
+        try:
+            self.telemetry.observe(self,self._telemetry_restart)
+            self._telemetry_restart=False
+        except Exception:
+            _LOG.exception('Telemetry observation failed; main coordinator retained')
+        async_dispatcher_send(self.hass,self.signal)
     async def alerts(self,now):
         for k in ('kalt','kuehl','datenfehler','strom_aus','heizstab_warnung','verbrauch_warnung','laufzeit_warnung','kompressorpause_warnung','wartung_faellig'):
             status=bool(self.values[k] and self.db.data['monitor']); old=self.warnings.get(k)
@@ -530,6 +590,7 @@ class Core:
     async def change(self,key,value):
         async with self.lock:
             now=dt_util.now()
+            if key=='manual_no_draw' and value and reserve_runtime.running(self):raise HomeAssistantError('Entnahme läuft; Entnahmefreiheit nicht bestätigen')
             if key=='enabled' and not value:
                 if self.db.data.get('enabled',True):self.db.data['learning_generation']=self.db.data.get('learning_generation',0)+1
                 self.db.data[key]=False;self.references=References()
@@ -546,6 +607,7 @@ class Core:
     async def request_measurement(self):
         async with self.lock:
             now=dt_util.now(); self.sample(now)
+            if reserve_runtime.running(self):raise HomeAssistantError('Entnahmekalibrierung läuft')
             if not self.home or quiet(self.config,now):
                 raise HomeAssistantError("Keine anwesenden Empfänger oder Nachtruhe aktiv")
             await self.notifications.clear(); await self.notifications.tick(now,force=True,manual=True); self.refresh(now); await self.db.save()
@@ -612,6 +674,7 @@ class Core:
                     d={**self.db.data,'thermal':dict(self.db.data.get('thermal') or {})}
                     snap['comparison_predictions']=self.comparison_forecasts(snap,now)
                     snap['estimate_before'],snap['estimate_quality'],snap['estimate_uncertainty'],_=observe(d,scoped(d['rows'],self.config['profile']),self.model,snap,self.pauses.stable_runtime(snap['ts']),self.config)
+                    snap['v017_metadata']=await self.measurement_metadata(snap,snap['estimate_before'],now,observer=d.get('thermal'))
                 self.extended_context[key]=snap
             async_dispatcher_send(self.hass,self.signal)
     async def clear_extended(self):
@@ -657,8 +720,11 @@ class Core:
     async def reimport(self):
         async with self.lock:
             await self.import_data(); self.refresh(dt_util.now()); await self.db.save()
+    async def reserve_command(self,action,key=None,value=None):
+        await reserve_runtime.command(self,action,key,value)
     async def stop(self):
         self.closed=True
         for unsub in self.unsubs:unsub()
         async with self.lock:
             await self.notifications.clear(); await self.db.save()
+            await self.telemetry.flush(dt_util.now().timestamp(),True)

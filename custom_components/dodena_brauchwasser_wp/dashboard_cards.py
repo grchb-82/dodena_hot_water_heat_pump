@@ -22,6 +22,31 @@ def cards(title,fields,lookup,maintenance_intervals,maintenance_events):
         'kalibrierung':build_card(title,fields,lookup),
         'modellqualitaet':sensors('Modellqualität',[(k,n) for k,n in [('modell_status','Modellstatus'),('modell_temperaturabdeckung','Temperaturabdeckung'),('modell_mae','Validierungsfehler'),('vorhersage_mae','Beobachteter Fehler'),('temperatur_unsicherheit_status','Genauigkeit'),('modellvergleich_status','Experimenteller Modellvergleich'),('temperaturschichtung_status','Temperaturschichtung')]]+[(f'validierung_{k}',n) for k,n in [('wp','Wärmepumpe'),('abkuehlung','Abkühlung'),('heizstab','Heizstab'),('kombi','Kombibetrieb')]]),
         'wartung':sensors('Wartung',[(f'wartung_{k}_resttage',MAINT_LABEL.get(k,k)+' · Resttage') for k in maintenance_intervals]+[(f'wartung_{k}_datum',MAINT_LABEL.get(k,k)+' · zuletzt') for k in dict.fromkeys(list(maintenance_intervals)+list(maintenance_events))])}
+    # All rows resolve through this device's entity registry.
+    reserve=[('sensor','warmwasservorrat_status','Prognosequalität'),('sensor','warmwasservorrat_mitteltemperatur','Mittlere Speichertemperatur · geschätzt'),('sensor','warmwasservorrat_energie','Thermischer Inhalt · geschätzt')]+[('sensor',f'warmwasservorrat_{t}',f'Mischwasser bei {t} °C · geschätzt') for t in (35,38,40,45,50,55)]+[('sensor','warmwasservorrat_zieltemperatur','Duschtemperatur'),('sensor','warmwasservorrat_zielmenge','Mischwasser bei Duschtemperatur · geschätzt'),('sensor','warmwasservorrat_duschdauer','Duschdauer · geschätzt'),('sensor','warmwasservorrat_oben','Effektive Zone L3'),('sensor','warmwasservorrat_mitte','Effektive Zone L1'),('sensor','warmwasservorrat_unten','Effektive Zone L2')]
+    reserve_card=entities('Warmwasservorrat',reserve)
+    fill=lookup('sensor','warmwasservorrat_fuellstand')
+    if fill:result['warmwasservorrat']={'type':'vertical-stack','cards':[{'type':'gauge','entity':fill,'name':'Thermischer Speicherfüllstand · geschätzt','min':0,'max':100},reserve_card]}
+    else:result['warmwasservorrat']=reserve_card
+    config=[('number','reserve_setting_'+k,n) for k,n in [('cold','Kaltwasserzulauf'),('flow','Duschdurchfluss'),('target','Duschtemperatur'),('lead','Kaltvorlauf · Annahme'),('bucket','Entnahme je Schritt')]]
+    if fields:config.extend(('number','reserve_setting_'+k,n) for k,n in [('zone_top','Gewicht L3'),('zone_middle','Gewicht L1'),('zone_bottom','Gewicht L2')])
+    result['vorrat_einstellungen']=entities('Vorratsmodell · Einstellungen',config)
+    if fields:
+        from .extended_calibration import LABELS
+        draw_rows=[('sensor','entnahme_status','Messreihe · Status'),('sensor','entnahme_liter','Entnommen'),('sensor','entnahme_schritte','Messschritte'),('sensor','entnahme_modell_status','Modellstatus'),('number','reserve_setting_target','Duschtemperatur'),('number','reserve_setting_bucket','Standardmenge'),('number','reserve_setting_cold','Kaltwasserzulauf')]
+        draw_rows.extend(('number','draw_input_'+k,LABELS[k]) for k in fields)
+        draw_rows.extend([('button','draw_start','1 · Ausgangsmessung speichern / Messreihe starten'),('button','draw_begin','2 · Eimerfüllung beginnen'),('button','draw_end','3 · Eimerfüllung beendet'),('number','draw_input_liters','Tatsächliche Liter'),('number','draw_input_bucket_temp','Durchmischte Eimertemperatur'),('button','draw_save','4 · Messschritt speichern'),('button','draw_correct','Letzten Messschritt korrigieren'),('button','draw_clear','Eingaben verwerfen'),('button','draw_finish','Messreihe abschließen'),('button','draw_abort','Messreihe abbrechen')])
+        result['entnahmekalibrierung']=entities('Entnahmekalibrierung',draw_rows)
+    telemetry=entities('Langzeit-Aufzeichnung',[('select','longterm_range','Zeitraum'),('switch','telemetry_enabled','Betriebsdaten aufzeichnen'),('number','telemetry_log_minutes','Intervall'),('number','telemetry_log_days','Aufbewahrung'),('sensor','datenaufzeichnung_status','Status'),('button','csv_export','CSV exportieren')])
+    long_images=[]
+    for key in ('langzeit_kalibrierung','langzeit_abkuehlraten','langzeit_schichtung') if fields else ('langzeit_kalibrierung',):
+        e=lookup('image',key)
+        if e:long_images.append({'type':'picture-entity','entity':e,'show_name':True,'show_state':False})
+    if telemetry['entities'] or long_images:result['langzeit']={'type':'vertical-stack','cards':([telemetry] if telemetry['entities'] else [])+long_images}
+    comparison=entities('Leistungskennlinie · Referenzvergleich',[('sensor','referenzvergleich_status','Modellvergleich'),('sensor','referenz_full_ref','A · bisherige Referenzen'),('sensor','referenz_reduced_ref','B · reduzierte Referenzen'),('sensor','referenz_no_ref','C · nur reale Messungen')])
+    comparison_image=lookup('image','referenzvergleich')
+    if comparison_image:result['referenzvergleich']={'type':'vertical-stack','cards':([comparison] if comparison['entities'] else [])+[{'type':'picture-entity','entity':comparison_image,'show_name':True,'show_state':False}]}
+    else:result['referenzvergleich']=comparison
     images=[]
     for key in ['kennlinie','abkuehlkennlinie','heizstabkennlinie']+(['interne_aufheizung','interne_abkuehlung','interne_abkuehlung_relativ'] if fields else []):
         entity=lookup('image',key)

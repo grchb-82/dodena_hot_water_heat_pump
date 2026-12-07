@@ -9,13 +9,13 @@ W,H=800,500
 L,R,T,B=72,775,86,405
 
 class Chart:
-    def __init__(self,title,xlabel,ylabel,xlo,xhi,ylo,yhi,height=500,x_digits=0,y_digits=0):
+    def __init__(self,title,xlabel,ylabel,xlo,xhi,ylo,yhi,height=500,x_digits=0,y_digits=0,x_formatter=None):
         self.xlo,self.xhi,self.ylo,self.yhi=xlo,xhi,ylo,yhi
         self.parts=[f'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="{height}" viewBox="0 0 800 {height}">',f'<rect width="800" height="{height}" rx="12" fill="#ffffff"/>','<g font-family="Arial,sans-serif" fill="#172536">']
         self.text(24,30,title,22,weight='bold'); self.text((L+R)/2,449,xlabel,15,anchor='middle'); self.text(L,T-15,ylabel,14)
         for i in range(6):
             v=ylo+(yhi-ylo)*i/5; y=self.y(v); self.line(L,y,R,y,'#e1e6eb',1); self.text(L-9,y+5,f'{v:.{y_digits}f}',13,anchor='end')
-            v=xlo+(xhi-xlo)*i/5; x=self.x(v); self.line(x,T,x,B,'#e1e6eb',1); self.text(x,B+22,f'{v:.{x_digits}f}',13,anchor='middle')
+            v=xlo+(xhi-xlo)*i/5; x=self.x(v); self.line(x,T,x,B,'#e1e6eb',1); self.text(x,B+22,x_formatter(v) if x_formatter else f'{v:.{x_digits}f}',11 if x_formatter else 13,anchor='middle')
         self.line(L,T,L,B,'#526575',1);self.line(L,B,R,B,'#526575',1)
     def x(self,v):return L+(v-self.xlo)/(self.xhi-self.xlo)*(R-L)
     def y(self,v):return B-(max(self.ylo,min(self.yhi,v))-self.ylo)/(self.yhi-self.ylo)*(B-T)
