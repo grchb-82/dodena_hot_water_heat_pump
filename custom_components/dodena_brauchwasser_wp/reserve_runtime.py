@@ -16,6 +16,7 @@ from . import reference_comparison as refs
 from . import reserve_evidence as evidence
 from .draw_analysis import summary as draw_summary, measured_flow, latest_finished
 from .calibration_schedule import mark, last, phase
+from .water_meter import scenario_bounds
 
 
 def profile_state(core):
@@ -34,7 +35,7 @@ def update(core,now,temperature,suspected):
     # Record the observed onset once. Known bucket draws have separate markers.
     event=numeric(thermal.get('draw_event_ts'))
     if suspected and not active and event is not None and event>(numeric(state.get('last_suspected_draw')) or 0.):
-        state['last_suspected_draw']=event;state['suspected_draw_version']=18
+        state['last_suspected_draw']=event;state['suspected_draw_version']=19
     reason,cutoff,recovery=evidence.forecast_gate(state,rows,series,thermal,snapshot,now.timestamp(),stable,d.get('internal_models',{}),extended=bool(core.profile['calibration_fields']),suspected=suspected)
     result=reserve.forecast(state,rows,series,core.config['volume'],target_for(d,core.config,now),temperature,snapshot,core.physical_cycle,now.timestamp(),reason is not None,d.get('internal_models',{}),stable,anchor_cutoff=cutoff,recovery=recovery)
     if reason is not None:
@@ -44,6 +45,19 @@ def update(core,now,temperature,suspected):
         # detailed probe anchor ages out. Future draws have newer cutoffs.
         state['resolved_draw_through']=cutoff;state['resolved_draw_basis']=recovery
     result.update(block_reason=reason,recovery=recovery,last_suspected_draw=state.get('last_suspected_draw'),last_known_draw=state.get('last_known_draw_ts'),legacy_draw_review=state.get('legacy_draw_review'))
+    meter=getattr(core,'water_meter',None)
+    scenarios={}; scenario_info=None
+    if meter and not active:
+        anchor=evidence.latest_anchor(rows,series,now.timestamp())
+        if anchor:
+            total=meter.scenario_consumption(anchor['observed_from'])
+            # Keep the existing forecast gate intact. Scenarios explicitly
+            # condition on the no-draw thermal model and covered meter volume.
+            conditional=result if result.get('liters') else reserve.forecast(state,rows,series,core.config['volume'],target_for(d,core.config,now),temperature,snapshot,core.physical_cycle,now.timestamp(),False,d.get('internal_models',{}),stable)
+            scenarios=scenario_bounds(conditional,total,core.config['volume'])
+            if scenarios:scenario_info={'reported_total_upper_l':round(total,3),'covered_until':meter.last[0]-meter.settings['water_meter_delay'],'anchor':anchor['observed_from'],'conditional':True}
+    result['water_meter_scenarios']=scenarios
+    result['water_meter_scenario_info']=scenario_info
     core.reserve_values=result
     v=draw.display_values(state)
     if core.profile['calibration_fields']:
@@ -63,6 +77,8 @@ def update(core,now,temperature,suspected):
     # Python renders 38.0 vs 38 differently: normalize numerical target keys.
     target=result['target'];v['warmwasservorrat_zielmenge']=result['liters'].get(str(int(target)) if float(target).is_integer() else str(target))
     for t in reserve.TARGETS:v[f'warmwasservorrat_{t}']=result['liters'].get(str(t))
+    scenario=scenarios.get(str(int(target)) if float(target).is_integer() else str(target),{})
+    v.update(warmwasservorrat_szenario_min=scenario.get('min'),warmwasservorrat_szenario_max=scenario.get('max'))
     for i,k in enumerate(('oben','mitte','unten')):v['warmwasservorrat_'+k]=result['temperatures'][i] if result['temperatures'] else None
     report=d.get('reference_comparison_report',{});models=report.get('variants',{});p=numeric(snapshot.get('power'));room=numeric(snapshot.get('room'))
     from .model import predict

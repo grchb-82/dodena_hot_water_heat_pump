@@ -71,7 +71,15 @@ class Sensor(Base,SensorEntity):
             from .quality import errors
             from .profile_loader import scoped
             rows=scoped(self.core.db.data['rows'],self.core.config['profile'])
-            return {'differenzierte_fehler':self.core.db.data.get('comparison_report',{}).get('errors',{}),'nach_betriebszustand':{mode:errors([r for r in rows if r.get('mode')==mode]) for mode in ('Waermepumpe','Heizstab','Kombibetrieb','Standby')},'seit_0_1_9':errors([r for r in rows if r.get('estimate_version') in ('0.1.9','0.1.10','0.1.11','0.1.12','0.1.13','0.1.14','0.1.15','0.1.16','0.1.17','0.1.18')]),'v0_1_10':errors([r for r in rows if r.get('estimate_version')=='0.1.10']),'v0_1_11':errors([r for r in rows if r.get('estimate_version')=='0.1.11']),'v0_1_12':errors([r for r in rows if r.get('estimate_version')=='0.1.12']),'v0_1_13':errors([r for r in rows if r.get('estimate_version')=='0.1.13'])}
+            return {'differenzierte_fehler':self.core.db.data.get('comparison_report',{}).get('errors',{}),'nach_betriebszustand':{mode:errors([r for r in rows if r.get('mode')==mode]) for mode in ('Waermepumpe','Heizstab','Kombibetrieb','Standby')},'seit_0_1_9':errors([r for r in rows if r.get('estimate_version') in ('0.1.9','0.1.10','0.1.11','0.1.12','0.1.13','0.1.14','0.1.15','0.1.16','0.1.17','0.1.18','0.1.19')]),'v0_1_10':errors([r for r in rows if r.get('estimate_version')=='0.1.10']),'v0_1_11':errors([r for r in rows if r.get('estimate_version')=='0.1.11']),'v0_1_12':errors([r for r in rows if r.get('estimate_version')=='0.1.12']),'v0_1_13':errors([r for r in rows if r.get('estimate_version')=='0.1.13'])}
+        if self.key in ('warmwasservorrat_szenario_min','warmwasservorrat_szenario_max'):
+            return {'abdeckung':self.core.reserve_values.get('water_meter_scenario_info'),'hinweis':'Bedingtes Modellszenario, kein gemessener Warmwasseranteil und keine garantierte Grenze.'}
+        if self.key=='water_meter_status':
+            return {**self.core.water_meter.metadata(),'hinweis':'Gesamtverbrauch, kein gemessener Warmwasseranteil; frische Berichte sind Voraussetzung.'}
+        if self.key=='referenz_ausreisser':
+            from .reference_quality import review
+            from .profile_loader import scoped
+            return {'auffaellig':review(scoped(self.core.db.data.get('references',[]),self.core.config['profile']))}
         if self.key=='modell_temperaturabdeckung':
             from .coverage import temperature_coverage
             from .profile_loader import scoped
@@ -89,7 +97,7 @@ class Sensor(Base,SensorEntity):
                 fit_info['fit_point_weights_truncated']=len(points)>50
                 fit_info['fit_weight_unit']=active.get('fit_weight_unit','regression_weight')
             if self.key=='modell_fit_referenzgewicht':return {**fit_info,'hinweis':'Eingangsgewicht und tatsächlich verwendete Einzelgewichte im Fit; ältere Modelle ggf. ohne Metadaten.'}
-            return {'fit':fit_info,'koeffizienten':{k:v for k,v in active.items() if k in ('a','b','q','c','p_ref','room_ref','knots','derivatives','kink','slope_after','shape','shape_k','shape_span','amplitude')}, 'validierungsfehler_nach_temperatur':active.get('validation_band_errors'),'vergleich':[{k:v for k,v in x.items() if k!='model'} for x in (self.core.db.data.get('model_report',[]) if self.core.model else early)], 'manuelle_referenzpunkte':self.core.values.get('modell_referenzpunkte_manuell'), 'modellgeeignete_messungen':self.core.values.get('messungen_gueltig'), 'automatische_referenzpunkte':self.core.values.get('modell_referenzpunkte')}
+            return {'fit':fit_info,'auswahlregel':'Validierung nach Zyklus-Holdout und Temperaturbereichen' if self.core.model else 'Temperaturbereichsgewichteter Vergleich mit Komplexitätsaufschlag; nicht allein Fit-MAE','koeffizienten':{k:v for k,v in active.items() if k in ('a','b','q','c','p_ref','room_ref','knots','derivatives','kink','slope_after','shape','shape_k','shape_span','amplitude')}, 'validierungsfehler_nach_temperatur':active.get('validation_band_errors'),'vergleich':[{k:v for k,v in x.items() if k!='model'} for x in (self.core.db.data.get('model_report',[]) if self.core.model else early)], 'manuelle_referenzpunkte':self.core.values.get('modell_referenzpunkte_manuell'), 'modellgeeignete_messungen':self.core.values.get('messungen_gueltig'), 'automatische_referenzpunkte':self.core.values.get('modell_referenzpunkte')}
         if self.key=='waermeverlust_koeffizient':
             m=self.core.db.data.get('loss_model',{})
             return {'status':m.get('status','Annahme'), 'intervalle':m.get('count',0),'abkuehlphasen':m.get('cycles',0),'hinweis':'Thermischer Wärmeverlust, nicht Stromaufnahme'}
@@ -211,4 +219,7 @@ async def async_setup_entry(hass,entry,async_add_entities):
             ('entnahme_kaltvorlauf_gelernt','Entnahme · gelernter Kaltvorlauf','L'),
             ('entnahme_lieferfaktor','Entnahme · effektiver Lieferfaktor',None),
             ('entnahme_oberzone_status','Entnahme · virtuelle Auslaufzone (Untersuchung)',None)):add(key,label,'water-check',unit)
+    add('referenz_ausreisser','Automatische Heizendereferenzen · auffällige Leistung','chart-line')
+    if c.config.get('water_meter') or c.config.get('water_flow'):
+        for key,label,unit in [('water_meter_status','Wasserzähler · Datenqualität',None),('water_meter_total_l','Gesamtwasser · Zählerstand','L'),('water_consumption_delta_l','Gesamtwasser · letzter Bericht','L'),('water_flow_l_min','Gesamtwasser · Volumenstrom','L/min'),('water_meter_age_s','Wasserzähler · Berichts-Alter','s'),('hot_water_draw_max_l','Mögliche Warmwasserentnahme · letzter Bericht','L'),('warmwasservorrat_szenario_min','Mischwasser · Szenario alles Warmwasser','L'),('warmwasservorrat_szenario_max','Mischwasser · Szenario alles Kaltwasser','L')]:add(key,label,'water',unit)
     async_add_entities(result)

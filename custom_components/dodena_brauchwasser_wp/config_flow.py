@@ -7,6 +7,7 @@ from .profile_loader import PROFILES,profile_for
 from .profile_validator import BOUNDS
 from .nfc import LABELS, tag_mapping
 from .instances import conflict, entries
+from .water_meter import DEFAULTS as METER_DEFAULTS, TOTAL_UNITS, FLOW_UNITS
 
 def schema(defaults,hass,fresh=False,options=False):
     fields={}
@@ -15,6 +16,11 @@ def schema(defaults,hass,fresh=False,options=False):
         fields[vol.Required(k,default=defaults.get(k,v))]=selector.TimeSelector()
     fields[vol.Required("air_warning",default=defaults.get("air_warning",12))]=vol.All(vol.Coerce(float),vol.Range(min=-20,max=50))
     fields[vol.Optional("humidity",description={"suggested_value":defaults["humidity"]} if defaults.get("humidity") else {})]=selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
+    for k in ('water_meter','water_flow'):
+        fields[vol.Optional(k,description={'suggested_value':defaults[k]} if defaults.get(k) else {})]=selector.EntitySelector(selector.EntitySelectorConfig(domain='sensor'))
+    for k,lo,hi in [('water_meter_interval',30,1800),('water_meter_delay',0,900),('water_meter_resolution',.01,100)]:
+        fields[vol.Required(k,default=defaults.get(k,METER_DEFAULTS[k]))]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))
+    fields[vol.Required('water_auto_no_draw',default=defaults.get('water_auto_no_draw',False))]=selector.BooleanSelector()
     for k in ('power','energy','room','supply'):
         domain={'supply':'switch','person':'person'}.get(k,'sensor')
         fields[vol.Required(k) if fresh else vol.Required(k,default=defaults[k])]=selector.EntitySelector(selector.EntitySelectorConfig(domain=domain))
@@ -54,6 +60,10 @@ def check(hass,data,check_model=True):
     for key,unit in [('power','W'),('energy','kWh'),('room','°C')]:
         s=hass.states.get(data[key])
         if s is None or s.attributes.get('unit_of_measurement')!=unit: return 'units'
+    for key, units in [('water_meter',TOTAL_UNITS),('water_flow',FLOW_UNITS)]:
+        if data.get(key):
+            state=hass.states.get(data[key])
+            if state is None or str(state.attributes.get('unit_of_measurement','')).strip().lower() not in units:return 'water_units'
     phones=recipients(data['phones'])
     if any(not p.startswith('notify.mobile_app_') or not hass.services.has_service('notify',p.split('.',1)[1]) for p in phones): return 'phones'
     if phones and not data.get('person') and not data.get('individual_presence'):return 'presence_required'
@@ -77,7 +87,7 @@ class Flow(config_entries.ConfigFlow,domain=DOMAIN):
     async def async_step_parameters(self,user_input=None):
         errors={}; defaults={**DEFAULTS,**profile_for(self.selected_profile)['parameters'],'profile':self.selected_profile}
         if user_input is not None:
-            user_input={**user_input,'profile':self.selected_profile,'person':user_input.get('person'),'humidity':user_input.get('humidity')}
+            user_input={**user_input,'profile':self.selected_profile,'person':user_input.get('person'),'humidity':user_input.get('humidity'),'water_meter':user_input.get('water_meter'),'water_flow':user_input.get('water_flow')}
             err=check(self.hass,user_input) or conflict(entries(self.hass),user_input,check_tags=False)
             if not err:
                 self.pending={**user_input,'device_name':user_input['device_name'].strip(),'person':user_input.get('person')}
@@ -116,13 +126,13 @@ class Options(config_entries.OptionsFlow):
         # Never silently change saved technical parameters, including volume.
         errors={}
         if user_input is not None:
-            user_input={**user_input,'profile':self.selected_profile,'person':user_input.get('person'),'humidity':user_input.get('humidity')}
+            user_input={**user_input,'profile':self.selected_profile,'person':user_input.get('person'),'humidity':user_input.get('humidity'),'water_meter':user_input.get('water_meter'),'water_flow':user_input.get('water_flow')}
             err=check(self.hass,{**DEFAULTS,**self.config_entry.data,**self.config_entry.options,**user_input,'person':user_input.get('person')},check_model=False) or conflict(entries(self.hass),user_input,getattr(self.config_entry,'entry_id',None),check_tags=False)
             if user_input.get('legacy_green') and any(previous.get(k)!=user_input.get(k) for k in ('power','energy')):
                 err='migration_source_changed'
             if not err:
                 # Parameters are authoritative in the device controls after setup.
-                self.pending={**{k:v for k,v in self.config_entry.options.items() if k in ('target','hysteresis')},**user_input,'humidity':user_input.get('humidity'),'person':user_input.get('person')}
+                self.pending={**{k:v for k,v in self.config_entry.options.items() if k in ('target','hysteresis')},**user_input,'humidity':user_input.get('humidity'),'person':user_input.get('person'),'water_meter':user_input.get('water_meter'),'water_flow':user_input.get('water_flow')}
                 if user_input.get('individual_presence') and recipients(user_input.get('phones')):return await self.async_step_presence()
                 return await self.async_step_nfc()
             errors['base']=err

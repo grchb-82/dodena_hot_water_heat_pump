@@ -6,6 +6,7 @@ from .internal_models import real
 from .learning import early_valid, provisional_details
 from .model import numeric, predict
 from .model_comparison import cycle_key, timestamp, error_summary, reference_review
+from .reference_quality import review
 
 VARIANTS = ('full_ref', 'reduced_ref', 'no_ref')
 REDUCED = .2
@@ -62,11 +63,11 @@ def before_measurement(rows, refs, snapshot, cycle, runtime, target):
     predictions = {key: round(max(5.,min(target,predict(value['model'],snapshot))), 3) for key,value in models.items()}
     # Store coefficients and provenance as they existed before calibration.
     return {'predictions': predictions, 'models': models, 'training_before': start,
-            'cycle': cycle['id'], 'power':power,'room':room}
+            'cycle': cycle['id'], 'power':power,'room':room,'reference_policy':'endpoint_review_v019'}
 
 
 def score(rows):
-    errors = defaultdict(list); cycles = set(); bands = defaultdict(lambda: defaultdict(list))
+    errors = defaultdict(list); cycles = set(); bands = defaultdict(lambda: defaultdict(list)); policies=defaultdict(lambda:defaultdict(list))
     for row in rows:
         if not real(row) or not early_valid(row) or row.get('extended_conditions_stable') is False:
             continue
@@ -80,7 +81,7 @@ def score(rows):
         cycles.add(cycle)
         for key in VARIANTS:
             error = values[key]-temp
-            errors[key].append(error); bands[str(band(temp))][key].append(error)
+            errors[key].append(error); bands[str(band(temp))][key].append(error); policies[record.get('reference_policy','legacy')][key].append(error)
     result = {key: error_summary(errors[key]) for key in VARIANTS}
     count = len(errors[VARIANTS[0]])
     adequate = count >= 12 and len(cycles) >= 3 and len(bands) >= 3 and all(len(v[VARIANTS[0]]) >= 3 for v in bands.values())
@@ -89,9 +90,10 @@ def score(rows):
     recommended = best if adequate and result[best]['mae']+.25 < result['full_ref']['mae'] and all(error_summary(v[best])['mae'] <= error_summary(v['full_ref'])['mae']+.5 for v in bands.values()) else None
     return {'errors':result,'cycles':len(cycles),'count':count,
             'bands':{k:{m:error_summary(es) for m,es in v.items()} for k,v in bands.items()},
+            'by_reference_policy':{p:{m:error_summary(es) for m,es in v.items()} for p,v in policies.items()},
             'recommendation':recommended,'adequate_for_review':adequate}
 
 
 def report(rows, refs, target):
     return {'variants':fit_variants(rows,refs,target),'validation':score(rows),
-            'reference_conflicts':reference_review(rows,refs)}
+            'reference_conflicts':reference_review(rows,refs),'endpoint_power_review':review(refs)}

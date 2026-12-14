@@ -1,5 +1,5 @@
 /** Visual card editor. Store the immutable config-entry id, not an entity name. */
-import { discover, eligibleInstances, cardName, tr, element, localPath, STYLE } from './shared.js?v=0.1.18';
+import { discover, eligibleInstances, cardName, tr, element, localPath, STYLE } from './shared.js?v=0.1.19';
 export const EDITOR_TAG='dodena-hot-water-card-editor';
 class DodenaEditor extends HTMLElement {
   constructor(){super();this.attachShadow({mode:'open'});this.config={};this.instances=[];this.generation=0;}

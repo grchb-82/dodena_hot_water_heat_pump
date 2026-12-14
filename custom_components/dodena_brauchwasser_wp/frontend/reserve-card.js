@@ -1,5 +1,5 @@
 /** Read-only hot-water availability card. No estimate is substituted for missing data. */
-import { element, entityState, numberState, displayNumber, tr, shell, localPath, usableState } from './shared.js?v=0.1.18';
+import { element, entityState, numberState, displayNumber, tr, shell, localPath, usableState } from './shared.js?v=0.1.19';
 
 export function renderReserve(hass, instance, config) {
   const {card, body} = shell(hass, instance, 'warmwasservorrat', config);
@@ -29,6 +29,14 @@ export function renderReserve(hass, instance, config) {
   targetRow.append(element('span', tr(hass,'Mischwasser bei Duschtemperatur','Mixed water at shower temperature')+targetLabel),
     element('strong', num('zielmenge') === null ? '—' : `${tr(hass,'ca.','approx.')} ${fmt('zielmenge',0,'l')}`));
   body.append(targetRow);
+  const lower = num('szenario_min'), upper = num('szenario_max');
+  if (lower !== null && upper !== null) {
+    const scenario = element('div', undefined, 'section');
+    scenario.append(element('strong', tr(hass,'Wasserzähler · Modellszenarien','Water meter · model scenarios')),
+      metric(tr(hass,'Alles Warmwasser / alles Kaltwasser','All hot / all cold'), `${displayNumber(hass,lower,0,'l')} – ${displayNumber(hass,upper,0,'l')}`),
+      element('div',tr(hass,'Nur gemeldeter Gesamtverbrauch; jüngste Entnahmen können fehlen. Keine garantierten Grenzen.','Reported total consumption only; recent draws may be missing. Not guaranteed bounds.'),'muted'));
+    body.append(scenario);
+  }
   if (!config.compact) {
     const section = element('div', undefined, 'section');
     section.append(element('strong',tr(hass,'Verfügbares Mischwasser · geschätzt','Available mixed water · estimated')));

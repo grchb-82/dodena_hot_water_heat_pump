@@ -5,6 +5,7 @@ from uuid import uuid4
 from .model import numeric
 from .reserve_model import SETTINGS, settings, fit_series
 from .extended_calibration import LIMITS
+from .water_meter import FIELDS as WATER_FIELDS
 
 FIELDS = ('display','L1','L2','L3','L4','L5','bucket_temp','liters')
 MAX_STEPS = 200
@@ -21,7 +22,7 @@ def active(data):
 
 def snapshot(core):
     s=core.current
-    return {**{k:s.get(k) for k in ('ts','power','energy','room','humidity','mode','supply','wp_power','heater_power')},
+    return {**{k:s.get(k) for k in ('ts','power','energy','room','humidity','mode','supply','wp_power','heater_power')+WATER_FIELDS},
             'cycle':(core.physical_cycle or {}).get('id')}
 
 

@@ -1,5 +1,5 @@
 /** Shared, local-only dashboard discovery and native-card helpers. */
-export const VERSION = '0.1.18';
+export const VERSION = '0.1.19';
 export const ICON = '/dodena_hot_water_heat_pump-icon.png';
 export const CARD_NAMES = {
   uebersicht: ['Warmwasserübersicht', 'Hot water overview'],

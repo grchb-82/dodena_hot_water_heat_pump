@@ -4,6 +4,7 @@ import math
 from .model import predict, numeric, parse_time, valid
 from .learning import provisional_details
 from .source_calibration import project_combined
+from .reference_quality import review, reference_key
 
 W,H=800,500
 L,R,T,B=72,775,86,405
@@ -75,8 +76,11 @@ def heating_chart(rows,refs,model,report,values,config,combined_model=None,fit_r
             chart.point(p,t,'#31835e' if valid(r) else '#a7b0b8',round(max(2.5,min(7.,4*math.sqrt(w if w is not None else 1.))),1),hollow=bool(active.get('fit_point_weights') is not None and w is None))
     if combined_model:chart.curve(lambda p:max(5,min(75,predict(combined_model,dict(power=p,room=room)))),'#8154a5',2,inside=(combined_model['pmin'],combined_model['pmax']))
     for r in combined[-500:]:chart.point(r['power'],r['water'],'#8154a5',5,hollow=True)
+    flagged={reference_key(r) for r in review(refs)}
     for r in refs[-100:]:
-        if r.get('power') is not None:chart.point(r['power'],r['water'],'#d4902b',6 if r.get('weight',.2)>=1 else 4 if r.get('weight',.2)>=.5 else 3,True)
+        if r.get('power') is not None:
+            if reference_key(r) in flagged:chart.point(r['power'],r['water'],'#9c5864',7,hollow=True)
+            else:chart.point(r['power'],r['water'],'#d4902b',6 if r.get('weight',.2)>=1 else 4 if r.get('weight',.2)>=.5 else 3,True)
     if values.get('betriebszustand')=='Wärmepumpe' and values.get('leistung') is not None and values.get('temperatur_geschaetzt') is not None:
         chart.point(values['leistung'],values['temperatur_geschaetzt'],'#c44343',7,hollow=True)
     chart.text(24,473,'Blau: aktiv, gestrichelt: Extrapolation · Grün: geeignete Messungen · Grau: übrige Messungen',13)
@@ -88,7 +92,7 @@ def heating_chart(rows,refs,model,report,values,config,combined_model=None,fit_r
         chart.text(24,524,f"Ring: Referenzgruppe im Fit · Eingangsgewicht gesamt {active['fit_reference_weight']:.2f} (vor robuster Gewichtung)",12)
     else:chart.text(24,524,'Älterer Fit: tatsächliches Referenz-Eingangsgewicht nicht dokumentiert',12)
     chart.text(24,542,'Messpunktgröße Grün/Grau: effektives Fit-Gewicht; hohl = nicht im Fit. Rohmessungen bei jeweiliger Raumtemperatur.',11)
-    chart.text(24,557,'Details zu Einzelgewichten und Temperaturbereichsfehlern: Modelltyp / Diagnose.',11)
+    chart.text(24,557,'Bordeaux hohl: auffällige Referenzleistung · Details: Modelltyp / Diagnose.' if flagged else 'Details zu Einzelgewichten und Temperaturbereichsfehlern: Modelltyp / Diagnose.',11)
     for i,rec in enumerate(other):
         x=24+(i%2)*380; y=580+(i//2)*15
         chart.line(x,y-4,x+18,y-4,colors[i],2);chart.text(x+23,y,f"{rec['type']} ({'Fit' if rec.get('provisional') else 'MAE'} {rec['mae']:.1f} °C)",12)

@@ -24,6 +24,7 @@ def cards(title,fields,lookup,maintenance_intervals,maintenance_events):
         'wartung':sensors('Wartung',[(f'wartung_{k}_resttage',MAINT_LABEL.get(k,k)+' · Resttage') for k in maintenance_intervals]+[(f'wartung_{k}_datum',MAINT_LABEL.get(k,k)+' · zuletzt') for k in dict.fromkeys(list(maintenance_intervals)+list(maintenance_events))])}
     # All rows resolve through this device's entity registry.
     reserve=[('sensor','warmwasservorrat_status','Prognosequalität'),('sensor','warmwasservorrat_mitteltemperatur','Mittlere Speichertemperatur · geschätzt'),('sensor','warmwasservorrat_energie','Thermischer Inhalt · geschätzt')]+[('sensor',f'warmwasservorrat_{t}',f'Mischwasser bei {t} °C · geschätzt') for t in (35,38,40,45,50,55)]+[('sensor','warmwasservorrat_zieltemperatur','Duschtemperatur'),('sensor','warmwasservorrat_zielmenge','Mischwasser bei Duschtemperatur · geschätzt'),('sensor','warmwasservorrat_duschdauer','Duschdauer · geschätzt'),('sensor','warmwasservorrat_oben','Effektive Zone L3'),('sensor','warmwasservorrat_mitte','Effektive Zone L1'),('sensor','warmwasservorrat_unten','Effektive Zone L2')]
+    reserve.extend([('sensor','water_meter_status','Wasserzähler · Datenqualität'),('sensor','warmwasservorrat_szenario_min','Modellszenario · alles Warmwasser'),('sensor','warmwasservorrat_szenario_max','Modellszenario · alles Kaltwasser')])
     reserve_card=entities('Warmwasservorrat',reserve)
     fill=lookup('sensor','warmwasservorrat_fuellstand')
     if fill:
@@ -51,7 +52,7 @@ def cards(title,fields,lookup,maintenance_intervals,maintenance_events):
         e=lookup('image',key)
         if e:long_images.append({'type':'picture-entity','entity':e,'show_name':True,'show_state':False})
     if telemetry['entities'] or long_images:result['langzeit']={'type':'vertical-stack','cards':([telemetry] if telemetry['entities'] else [])+long_images}
-    comparison=entities('Leistungskennlinie · Referenzvergleich',[('sensor','referenzvergleich_status','Modellvergleich'),('sensor','referenz_full_ref','A · bisherige Referenzen'),('sensor','referenz_reduced_ref','B · reduzierte Referenzen'),('sensor','referenz_no_ref','C · nur reale Messungen')])
+    comparison=entities('Leistungskennlinie · Referenzvergleich',[('sensor','referenzvergleich_status','Modellvergleich'),('sensor','referenz_full_ref','A · bisherige Referenzen'),('sensor','referenz_reduced_ref','B · reduzierte Referenzen'),('sensor','referenz_no_ref','C · nur reale Messungen'),('sensor','referenz_ausreisser','Auffällige Heizendereferenzen')])
     comparison_image=lookup('image','referenzvergleich')
     if comparison_image:result['referenzvergleich']={'type':'vertical-stack','cards':([comparison] if comparison['entities'] else [])+[{'type':'picture-entity','entity':comparison_image,'show_name':True,'show_state':False}]}
     else:result['referenzvergleich']=comparison

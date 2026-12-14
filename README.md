@@ -1,4 +1,4 @@
-# DODENA Hot Water Heat Pump – 0.1.18
+# DODENA Hot Water Heat Pump – 0.1.19
 
 ![DODENA Hot Water Heat Pump](custom_components/dodena_brauchwasser_wp/brand/icon.png)
 
@@ -30,7 +30,7 @@ Den vollständigen Ordner `custom_components/dodena_brauchwasser_wp` nach `/conf
 
 Nach dem Neustart die HA-App bzw. den Browser vollständig neu laden. Im Dashboard auf **Bearbeiten → Karte hinzufügen** gehen, nach **DODENA** suchen und die gewünschte Karte auswählen. Bei mehreren Geräten im visuellen Karteneditor die passende Instanz wählen. Titel, Logo und je nach Karte kompakte Darstellung und Zusatzdetails sind einstellbar. Für den direkten Sprung zur Entnahmekalibrierung kann in der Vorratskarte ein lokaler Dashboard-Pfad eingetragen werden.
 
-Die Integration registriert die mitgelieferte JavaScript-Ressource bei speicherverwalteten Dashboard-Ressourcen automatisch. Wenn die automatische Registrierung nicht möglich ist, unter Einstellungen → Dashboards → Ressourcen die URL `/dodena_hot_water_heat_pump/dodena-cards.js?v=0.1.18` als JavaScript-Modul hinzufügen. Bei YAML-verwalteten Ressourcen die URL mit `type: module` in der bestehenden Lovelace-Ressourcenliste ergänzen; keine bestehende Ressourcenliste ersetzen. Danach das Frontend neu laden. Keine zusätzliche HACS-Frontend-Installation nötig.
+Die Integration registriert die mitgelieferte JavaScript-Ressource bei speicherverwalteten Dashboard-Ressourcen automatisch. Wenn die automatische Registrierung nicht möglich ist, unter Einstellungen → Dashboards → Ressourcen die URL `/dodena_hot_water_heat_pump/dodena-cards.js?v=0.1.19` als JavaScript-Modul hinzufügen. Bei YAML-verwalteten Ressourcen die URL mit `type: module` in der bestehenden Lovelace-Ressourcenliste ergänzen; keine bestehende Ressourcenliste ersetzen. Danach das Frontend neu laden. Keine zusätzliche HACS-Frontend-Installation nötig.
 
 Alternativ unter Konfiguration „Dashboard-Karten exportieren“ drücken und die gewünschte `/config/dodena_dashboard_<entry_id>_<karte>.yaml` als manuelle Karte einfügen.
 
@@ -83,8 +83,22 @@ Ereignis- und Betriebsdatenaufbewahrung: standardmäßig 30 Tage, einstellbar 1�
 
 Die Betriebsart ist virtuell; sie steuert die Wärmepumpe nicht. Die geschätzte Temperatur ist kein Sicherheits- oder Hygienesensor. Nicht jede Wasserentnahme ist erkennbar. Modellfehler und Heizdauer sind keine garantierten Werte. Die lokale Testsuite ersetzt keinen Live-Test in Home Assistant oder Marketplace.
 
-[Release Notes (English)](docs/RELEASE_NOTES_v0.1.18.md) · [Änderungsprotokoll](CHANGELOG.md) · [Ausführliche deutsche Dokumentation und Versionshistorie](docs/README.de.history.md) · [English](docs/README.en.md)
+[Release Notes (English)](docs/RELEASE_NOTES_v0.1.19.md) · [Änderungsprotokoll](CHANGELOG.md) · [Ausführliche deutsche Dokumentation und Versionshistorie](docs/README.de.history.md) · [English](docs/README.en.md)
 
 ## Lizenz
 
 MIT – siehe [LICENSE](LICENSE).
+
+
+## Optionaler Gesamtwasserzähler (ab 0.1.19)
+
+Unter **Einstellungen → Geräte & Dienste → DODENA → Konfigurieren** den kumulativen Gesamtwasserzähler und optional den Volumenstromsensor auswählen. Unterstützte Volumen- und Durchflusseinheiten werden in Liter bzw. Liter/min umgerechnet.
+
+- Maximaler Abstand echter Zählerberichte: 30–1800 s (Standard 300 s).
+- Maximale Mess- und Meldeverzögerung: 0–900 s (Standard 60 s).
+- Zählerauflösung: 0,01–100 l (Standard 1 l).
+- Automatische Bestätigung der Entnahmefreiheit: standardmäßig aus. Nur aktivieren, wenn der Zähler den gesamten Zulauf erfasst und auch bei unverändertem Stand frische, tatsächliche Messberichte liefert. Bei einer Auflösung über 1 l wird keine automatische Entnahmefreiheit abgeleitet.
+
+Bei AI-on-the-Edge den maximalen Berichtsabstand etwas größer als das tatsächliche Messintervall wählen. `last_reported` in Home Assistant belegt nur eine Zustandsmeldung, nicht zwingend eine neue physische Ablesung. Rücksetzungen, Sprünge, veraltete Berichte und HA-Neustarts unterbrechen die Zählerbeobachtung.
+
+Ein gemessener Gesamtverbrauch beweist keine Warmwasserentnahme. Die Vorratskarte kann bei hinreichender Beobachtung zwei bedingte Szenarien (gesamter beobachteter Verbrauch kalt bzw. warm) zeigen. Sie sind keine garantierten physikalischen Grenzen; nicht gemeldeter Verbrauch kann fehlen. Manuelle Entnahmebestätigungen bleiben möglich. Der Referenzvergleich zeigt außerdem auffällige automatische Abschaltleistungen und Prognosefehler nach Temperaturbereich.

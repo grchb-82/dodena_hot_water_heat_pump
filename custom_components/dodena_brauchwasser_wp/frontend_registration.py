@@ -13,7 +13,7 @@ from .dashboard_cards import cards
 from .instances import name
 
 _LOG = logging.getLogger(__name__)
-VERSION = '0.1.18'
+VERSION = '0.1.19'
 URL_ROOT = '/dodena_hot_water_heat_pump'
 MODULE_PATH = URL_ROOT + '/dodena-cards.js'
 RESOURCE_URL = MODULE_PATH + '?v=' + VERSION

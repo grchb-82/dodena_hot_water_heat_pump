@@ -30,6 +30,8 @@ def confirm(data, profile, now):
         row['heat_no_draw'] = True
     after = {k: row.get(k) for k in before}
     if before==after:return False
+    row['no_draw_origin']='manual_correction'
+    row.pop('water_no_draw_pending',None)
     row.setdefault('no_draw_original', before['no_draw'])
     row.setdefault('heat_no_draw_original', before['heat_no_draw'])
     row['no_draw_corrected_at']=now.isoformat()

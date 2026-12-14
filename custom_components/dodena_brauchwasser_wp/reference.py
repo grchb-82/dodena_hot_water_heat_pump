@@ -1,6 +1,7 @@
 """Inferred endpoints are not measured temperatures and never validate a model."""
 from .model import numeric, parse_time
 from statistics import median
+from .reference_quality import stable_endpoint
 
 class References:
     def __init__(self):
@@ -8,12 +9,14 @@ class References:
         self.standby_since=None
         self.start_candidate=None
         self.last_stable=None
+        self.stable_samples=[]
 
     def sample(self, data, old, new, runtime, estimate, config, cooling_start):
         ts=new['ts']; target=config['target']; power=new['power']; mode=new['mode']
         dt=ts-old['ts'] if old else -1
         if not 0<=dt<=90 or new.get('supply')!='on':
             self.pending=self.start_candidate=self.last_stable=self.standby_since=None
+            self.stable_samples=[]
             return
         refs=data.setdefault('references',[])
         if data.get('enabled',True) is False:
@@ -24,8 +27,10 @@ class References:
             if old['mode']!='Waermepumpe':
                 self.start_candidate=cooling_start
                 self.last_stable=None
+                self.stable_samples=[]
             if runtime>=300 and config['pump_min']<=power<=config['pump_max'] and new.get('room') is not None:
                 self.last_stable=dict(power=power,room=new['room'],ts=ts,humidity=new.get('humidity'),air_proxy=new.get('air_proxy',new['room']))
+                self.stable_samples=[r for r in self.stable_samples if 0<ts-r['ts']<=180 and int(r['ts']//15)!=int(ts//15)]+[self.last_stable]
             if self.start_candidate and 60<=runtime<=180 and new.get('room') is not None and config['pump_min']<=power<=config['pump_max']:
                 refs.append(dict(ts=ts,power=power,room=new['room'],humidity=new.get('humidity'),air_proxy=new.get('air_proxy',new['room']),water=target-config['hysteresis'],kind='start',weight=.2,confidence='inferred_start',target_at_measurement=target,hysteresis_at_measurement=config['hysteresis']))
                 self.start_candidate=None
@@ -34,12 +39,13 @@ class References:
         elif mode in ('Standby','Nebenaggregate'):
             if old['mode']=='Waermepumpe':
                 self.pending=None; self.standby_since=None
-                st=self.last_stable
+                st=stable_endpoint(self.stable_samples,self.last_stable)
                 if runtime>=900 and st and ts-st['ts']<=90 and estimate is not None and abs(estimate-target)<=5:
                     recent=[r for r in data.get('rows',[]) if r.get('profile') in (None,config.get('profile')) and 0<=ts-parse_time(r['time'])<=600]
                     if not recent or recent[-1]['water']>=target-5:
-                        self.pending=dict(ts=ts,power=st['power'],room=st['room'],humidity=st.get('humidity'),air_proxy=st.get('air_proxy',st['room']),water=target,kind='end',weight=.5,confidence='uncertain_end',fan_seconds=0,estimate_at_end=estimate,target_at_measurement=target,hysteresis_at_measurement=config['hysteresis'])
+                        self.pending=dict(raw_end_power=st['raw_end_power'],power_basis=st['power_basis'],stable_power_count=st['stable_power_count'],ts=ts,power=st['power'],room=st['room'],humidity=st.get('humidity'),air_proxy=st.get('air_proxy',st['room']),water=target,kind='end',weight=.5,confidence='uncertain_end',fan_seconds=0,estimate_at_end=estimate,target_at_measurement=target,hysteresis_at_measurement=config['hysteresis'])
                 self.last_stable=None
+                self.stable_samples=[]
             if mode=='Nebenaggregate':
                 self.standby_since=None
                 if self.pending:
@@ -66,6 +72,7 @@ class References:
                     self.pending=None; self.standby_since=None
         else:
             self.pending=self.start_candidate=self.last_stable=self.standby_since=None
+            self.stable_samples=[]
 
 
 def learn_hysteresis(rows, target, default):

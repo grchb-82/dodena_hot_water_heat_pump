@@ -1,6 +1,7 @@
 """Bound the influence of repeated inferred endpoints without changing raw data."""
 from collections import defaultdict
 from math import isfinite
+from .reference_quality import review, reference_key
 
 
 def grouped_references(refs):
@@ -10,7 +11,11 @@ def grouped_references(refs):
     Each bin receives at most the highest nominal weight of its members.
     """
     groups = defaultdict(list)
+    refs=list(refs)
+    flagged={reference_key(r) for r in review(refs)}
     for row in refs:
+        if reference_key(row) in flagged:
+            continue
         power, water, weight = row.get('power'), row.get('water'), row.get('weight', .2)
         if row.get('kind') not in ('start', 'end'):
             continue

@@ -28,6 +28,8 @@ from .telemetry import Telemetry
 from .measurement_correction import confirm
 from .internal_models import train as train_internal
 from .reference import References, learn_hysteresis
+from .water_meter import WaterMeter
+from .reference_quality import review as review_endpoint_power
 from .nfc import TagRouter, history, confirm_scan
 from .csv_export import export
 from .alerts import warning_message
@@ -50,6 +52,7 @@ class Core:
         self.db=Database(hass,entry); self.lock=asyncio.Lock(); self.unsubs=[]; self.closed=False
         self.physical_cycle=None; self.pending_cycle=None
         self.telemetry=Telemetry(hass,entry); self._telemetry_restart=True; self.reserve_values={}; self.reference_live={}
+        self.water_meter=WaterMeter()
         self.current=None; self.cycle_start=None; self.heat_start=None; self.home=False; self.model=None; self.values={}; self.warnings={}; self.since={}; self.last_save=0
         self.signal=f'{DOMAIN}_{entry.entry_id}'; self.notifications=Notifications(self); self.tags=TagRouter(self.config.get("nfc_tags",{}),self.profile["modes"])
         self.performance=Performance(); self.maintenance_intervals={**MAINTENANCE,**self.profile.get("maintenance",{})}; self.maintenance_events=self.profile.get("maintenance_events",[]); self.pauses=CompressorPauses(); self.cooling=Cooling(); self.references=References(); self.start_context=None; self.csv_dirty=True; self.csv_error=None; self.last_export_attempt=0
@@ -69,7 +72,9 @@ class Core:
         recent=scoped(self.db.data.get('rows',[]),self.config['profile'])[-1:]; t=recent[0]['water'] if recent and 0<=now.timestamp()-datetime.fromisoformat(recent[0]['time']).timestamp()<=900 else None
         expected=t is None or t<self.config['wp_limit']-1 or target_for(self.db.data,self.config)<=self.config['wp_limit']
         humidity=numeric(self.read('humidity','%')); humidity=humidity if humidity is not None and 0<=humidity<=100 else None
-        return dict(humidity=humidity,ts=now.timestamp(),keys=keys(now),power=p,energy=e,room=room,supply=supply,mode=mode,wp_power=wp,heater_power=he,heater_nominal=heater,wp_expected=expected)
+        meter=self.water_meter.sample(self.hass,self.config,now.timestamp())
+        verdict=self.water_meter.drop_verdict(self.db.data.get('thermal',{}).get('draw_candidate'))
+        return dict(**meter,water_drop_verdict=verdict,humidity=humidity,ts=now.timestamp(),keys=keys(now),power=p,energy=e,room=room,supply=supply,mode=mode,wp_power=wp,heater_power=he,heater_nominal=heater,wp_expected=expected)
     async def start(self):
         await self.db.load(); apply_saved(self.config,self.db.data)
         try:await self.telemetry.load()
@@ -94,7 +99,7 @@ class Core:
         if self.current['mode'] in ('Waermepumpe','Heizstab','Kombibetrieb'): self.heat_start=now.timestamp()
         self.pauses.sample(self.db.data,None,self.current,now); self.restore_physical_cycle(); self.restore_cooling(); draw_calibration.restart(reserve_runtime.profile_state(self),draw_calibration.snapshot(self)); self.refresh(now); await self.db.save()
         await self.telemetry.flush(now.timestamp())
-        self.unsubs.append(async_track_state_change_event(self.hass,list(dict.fromkeys(x for x in [self.config[k] for k in ('power','energy','room','humidity','supply','person')]+list(self.config.get('recipient_presence',{}).values()) if x)),self.on_state))
+        self.unsubs.append(async_track_state_change_event(self.hass,list(dict.fromkeys(x for x in [self.config.get(k) for k in ('power','energy','room','humidity','supply','person','water_meter','water_flow')]+list(self.config.get('recipient_presence',{}).values()) if x)),self.on_state))
         self.unsubs.append(async_track_time_interval(self.hass,self.on_tick,timedelta(seconds=30)))
         self.unsubs.append(self.hass.bus.async_listen('mobile_app_notification_action',self.on_reply))
         self.unsubs.append(self.hass.bus.async_listen('tag_scanned',self.on_tag))
@@ -376,6 +381,8 @@ class Core:
             if self.closed:return
             now=dt_util.now(); old_home=self.home; start=self.sample(now)
             if start and self.notifications.token and self.notifications.request_mode!=self.current['mode']: await self.notifications.clear()
+            await self.confirm_meter_intervals()
+            await self.review_draw_meter()
             previous_request=self.db.data.get('last_request_or_measurement')
             await self.notifications.tick(now,start or (self.home and not old_home)); self.refresh(now)
             if self.db.data.get('last_request_or_measurement')!=previous_request:
@@ -386,6 +393,42 @@ class Core:
             await self.telemetry.flush(now.timestamp())
             if now.timestamp()-self.last_save>=60:
                 await self.db.save(); self.last_save=now.timestamp()
+    async def confirm_meter_intervals(self):
+        rows=self.water_meter.resolve_rows(scoped(self.db.data['rows'],self.config['profile']))
+        if not rows:return
+        previous=[dict(row) for row in rows]
+        for row in rows:
+            row['no_draw']=True
+            row['no_draw_origin']='whole_house_meter_zero_reported'
+            pending=row['water_no_draw_pending']
+            row['water_meter_confirmation']=self.water_meter.interval_evidence(pending['start'],pending['end'])
+            row.pop('water_no_draw_pending',None)
+        try:await self.db.save()
+        except Exception:
+            for row,old in zip(rows,previous):row.clear();row.update(old)
+            _LOG.exception('Meter interval confirmation not saved')
+            return
+        self.csv_dirty=True
+        try:await self.retrain()
+        except Exception:_LOG.exception('Meter interval confirmed; retraining failed')
+
+    async def review_draw_meter(self):
+        if not self.water_meter.valid:return
+        state=reserve_runtime.profile_state(self)
+        series=(state.get('series') or [None])[-1]
+        if not series or series.get('water_meter_review'):return
+        result=self.water_meter.series_review(series)
+        if result is None:return
+        series['water_meter_review']=result
+        try:await self.db.save()
+        except Exception:
+            series.pop('water_meter_review',None)
+            _LOG.exception('Meter draw-series review not saved')
+            return
+        self.telemetry.event(self,'draw_meter_review',result)
+        try:await reserve_runtime.export_draw(self)
+        except Exception:_LOG.exception('Meter draw-series review export failed')
+
     def runtime(self,now):return max(0,now.timestamp()-self.cycle_start) if self.cycle_start is not None else -1
     def no_draw_available(self,now):
         if self.pauses.active or self.pending_cycle is not None:return False
@@ -396,7 +439,7 @@ class Core:
         before,before_quality,before_uncertainty,_=observe(d,scoped(d['rows'],self.config['profile']),self.model,s,self.pauses.stable_runtime(now.timestamp()),self.config)
         active=self.model or provisional(training_rows(d,scoped(d['rows'],self.config['profile'])),scoped(d.get('references',[]),self.config['profile']),self.config['target'])
         row=dict(time=now.isoformat(),water=t,power=s['power'],room=s['room'],mode=s['mode'],runtime=self.runtime(now),request=request,device=device,usable=s['mode']=='Waermepumpe' and request_cycle==self.cycle_start and s['power'] is not None and s['room'] is not None,estimate_before=before,error_before=round(before-t,2),model_type=active.get('type','Linear'),source='manual' if device=='manuell in HA' else 'push')
-        row.update(physical_cycle=(self.physical_cycle or {}).get('id'),cycle_gap_seconds=(self.physical_cycle or {}).get('gap_seconds',0),cycle_gap_count=(self.physical_cycle or {}).get('gap_count',0),estimate_version='0.1.18',estimate_quality=before_quality,estimate_uncertainty=before_uncertainty)
+        row.update(physical_cycle=(self.physical_cycle or {}).get('id'),cycle_gap_seconds=(self.physical_cycle or {}).get('gap_seconds',0),cycle_gap_count=(self.physical_cycle or {}).get('gap_count',0),estimate_version='0.1.19',estimate_quality=before_quality,estimate_uncertainty=before_uncertainty)
         if not d.get('enabled',True):row['learning_deferred']=d.get('learning_generation')
         row['stable_runtime']=self.pauses.stable_runtime(now.timestamp())
         row['heat_runtime']=max(0.,now.timestamp()-self.heat_start) if self.heat_start is not None else -1
@@ -424,6 +467,16 @@ class Core:
             if not stable:row.update(usable=False,combo_eligible=False,heat_no_draw=False)
             if not all(x['continuous'] for x in row['field_captures'].values()):no_draw=False
         row.update(self.cooling.metadata(no_draw))
+        row.update(self.water_meter.metadata())
+        if row.get('no_draw'):row['no_draw_origin']='manual'
+        elif self.config.get('water_auto_no_draw') and self.config.get('water_meter') and self.water_meter.valid and s['mode']=='Standby' and self.cooling.session and self.cooling.last_measurement and row.get('extended_conditions_stable') is not False:
+            previous=next((r for r in reversed(d['rows']) if r.get('time')==self.cooling.last_measurement and r.get('cooling_session')==self.cooling.session and r.get('profile') in (None,self.config['profile'])),None)
+            if previous and previous.get('extended_conditions_stable') is not False and all(x.get('continuous') for x in row.get('field_captures',{}).values()):
+                start=datetime.fromisoformat(previous['time']).timestamp()
+                captures=previous.get('field_captures') or {}
+                capture_times=[numeric(x.get('ts')) for x in captures.values() if isinstance(x,dict)]
+                start=min([start]+[x for x in capture_times if x is not None])
+                row['water_no_draw_pending']={'source':self.config['water_meter'],'start':start,'end':now.timestamp()}
         row['start_no_draw']=bool(no_draw and self.start_context and self.start_context.get('previous_measurement') and s['mode']=='Waermepumpe' and 0<=self.runtime(now)<=120)
         row['start_cycle']=str(self.cycle_start) if row['start_no_draw'] else None
         row['target_at_measurement']=self.config['target']; row['hysteresis_at_measurement']=self.config['hysteresis']
@@ -540,6 +593,9 @@ class Core:
         v['kalibrierung_lernstatus']=calibration_label(latest_report.get('cooling_reason',latest_report.get('reason',measurement_reason(profile_rows[-1])))) if profile_rows else 'Keine Messung'
         v['betriebszyklus_status']='Warte auf Eingangsdaten' if self.pending_cycle else 'Plausibel fortgesetzt' if (self.physical_cycle or {}).get('status')=='plausible_after_gap' else 'Beobachtet' if self.physical_cycle else 'Kein aktiver Zyklus'
         v['modellvergleich_status']='Berechnung fehlgeschlagen' if d.get('comparison_error') else 'Parallelmodelle · experimentell'
+        v.update(self.water_meter.metadata())
+        v['water_meter_status']={'not_configured':'Nicht eingerichtet','missing_or_stale':'Fehlend oder veraltet','baseline':'Warte auf weiteren Zählerbericht','reset_gap_or_jump':'Zählersprung, Rücksetzung oder Berichtslücke','observed':'Gesamtverbrauch beobachtet','flow_only':'Nur Volumenstrom; kein Gesamtzähler'}.get(self.water_meter.status,self.water_meter.status)
+        v['referenz_ausreisser']=len(review_endpoint_power(scoped(d.get('references',[]),c['profile'])))
         v['temperaturschichtung_status']='Messwerte vorhanden' if d.get('comparison_report',{}).get('stratification') else 'Keine Messwerte'
         try:
             v.update(reserve_runtime.update(self,now,temperature,draw))

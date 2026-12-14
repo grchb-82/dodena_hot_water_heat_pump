@@ -1,8 +1,8 @@
 /** DODENA Lovelace card picker registration and shared instance lifecycle. */
-import { CARD_NAMES, VERSION, STYLE, cardName, tr, german, discover, eligibleInstances, selectInstance, translateNative, nativeCard, element, heading, messageCard, entityId } from './shared.js?v=0.1.18';
-import { renderReserve } from './reserve-card.js?v=0.1.18';
-import { DrawGuide } from './draw-card.js?v=0.1.18';
-import { EDITOR_TAG } from './editor.js?v=0.1.18';
+import { CARD_NAMES, VERSION, STYLE, cardName, tr, german, discover, eligibleInstances, selectInstance, translateNative, nativeCard, element, heading, messageCard, entityId } from './shared.js?v=0.1.19';
+import { renderReserve } from './reserve-card.js?v=0.1.19';
+import { DrawGuide } from './draw-card.js?v=0.1.19';
+import { EDITOR_TAG } from './editor.js?v=0.1.19';
 
 const COMPACT={uebersicht:['select:operation_mode','sensor:temperatur_geschaetzt','sensor:zieltemperatur_effektiv','sensor:restheizdauer','sensor:betriebszustand','sensor:leistung'],temperatur:['sensor:temperatur_geschaetzt','sensor:temperatur_unsicherheit','sensor:zieltemperatur_effektiv','sensor:restheizdauer']};
 class DodenaCard extends HTMLElement {

@@ -34,6 +34,12 @@ def assess_drop(old, snapshot, runtime, *, measurement_changed=False, known_draw
         if since is None or baseline is None or now < since or power > baseline-DROP_WATTS:
             pending = None
         elif now-since >= CONFIRM_SECONDS and now > previous_ts:
+            # Wait for the delayed whole-house meter only while power remains low.
+            verdict = snapshot.get('water_drop_verdict')
+            if verdict == 'waiting':
+                return pending, event, until
+            if verdict == 'no_reported_consumption':
+                return None, event, 0.
             # Timestamp the onset, not each subsequent coordinator refresh.
             return None, since, now+LATCH_SECONDS
     if pending is None and now > previous_ts and previous-power >= DROP_WATTS:

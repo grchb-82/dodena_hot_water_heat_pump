@@ -59,7 +59,13 @@
           "humidity": "Humidity (optional)",
           "air_warning": "Air temperature warning (°C)",
           "push_warnings": "Push warnings",
-          "push_maintenance": "Push maintenance reminders"
+          "push_maintenance": "Push maintenance reminders",
+          "water_meter": "Whole-house water meter (optional)",
+          "water_flow": "Total water flow (optional)",
+          "water_meter_interval": "Maximum gap between actual meter reports (s)",
+          "water_meter_delay": "Maximum measurement and reporting delay (s)",
+          "water_meter_resolution": "Meter resolution (litres)",
+          "water_auto_no_draw": "Use reliable periodic meter reports for draw-free evidence (optional)"
         }
       },
       "nfc": {
@@ -86,7 +92,8 @@
       "duplicate_name": "Device name already used.",
       "device_name_invalid": "Enter a device name (1–100 characters).",
       "presence_required": "Assign recipient presence.",
-      "migration_source_changed": "Power and energy sources must stay unchanged when migrating calibration."
+      "migration_source_changed": "Power and energy sources must stay unchanged when migrating calibration.",
+      "water_units": "Choose a total meter in L or m³ and flow in a compatible volume-per-time unit."
     },
     "abort": {
       "single_instance_allowed": "Only one instance allowed."
@@ -152,7 +159,13 @@
           "humidity": "Humidity (optional)",
           "air_warning": "Air temperature warning (°C)",
           "push_warnings": "Push warnings",
-          "push_maintenance": "Push maintenance reminders"
+          "push_maintenance": "Push maintenance reminders",
+          "water_meter": "Whole-house water meter (optional)",
+          "water_flow": "Total water flow (optional)",
+          "water_meter_interval": "Maximum gap between actual meter reports (s)",
+          "water_meter_delay": "Maximum measurement and reporting delay (s)",
+          "water_meter_resolution": "Meter resolution (litres)",
+          "water_auto_no_draw": "Use reliable periodic meter reports for draw-free evidence (optional)"
         }
       },
       "nfc": {
@@ -179,7 +192,8 @@
       "duplicate_name": "Device name already used.",
       "device_name_invalid": "Enter a device name (1–100 characters).",
       "presence_required": "Assign recipient presence.",
-      "migration_source_changed": "Power and energy sources must stay unchanged when migrating calibration."
+      "migration_source_changed": "Power and energy sources must stay unchanged when migrating calibration.",
+      "water_units": "Choose a total meter in L or m³ and flow in a compatible volume-per-time unit."
     }
   }
 }

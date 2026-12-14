@@ -9,6 +9,7 @@ from homeassistant.helpers.storage import Store
 from .const import DOMAIN
 from .instances import paths
 from .model import numeric
+from .water_meter import FIELDS as WATER_FIELDS
 
 MAX_SAMPLES=30000
 MAX_EVENTS=10000
@@ -48,15 +49,15 @@ def atomic_csv(path, rows, fields):
 
 
 EVENT_FIELDS=('time','profile','event','cycle','mode','power','energy','detail')
-SAMPLE_FIELDS=('time','profile','mode','operation','cycle','power','energy','room','humidity','estimate','uncertainty','stable_runtime','reserve_status','reserve_liters','zones','cop','ua','reference_predictions','compressor_pause')
-DRAW_FIELDS=('series_id','profile','series_status','step','time','started_at','ended_at','saved_at','cumulative_liters','liters','target','cold','volume','bucket_temp','display','L1','L2','L3','L4','L5','draw_seconds','flow_l_min','electrical_wh','draw_electrical_wh','pre_heat_wh','draw_heat_wh','post_heat_wh','thermal_wh','energy_valid','coherent','draw_valid','pause_seconds','gap','restarts','corrected_at','captures','correction_captures','forecast_before','forecast_after','start_snapshot','end_snapshot','saved_snapshot','series_config','model_before','fit_after','series_finished_at','initial','pending')
+SAMPLE_FIELDS=('time','profile','mode','operation','cycle','power','energy','room','humidity','estimate','uncertainty','stable_runtime','reserve_status','reserve_liters','zones','cop','ua','reference_predictions','compressor_pause') + WATER_FIELDS
+DRAW_FIELDS=('series_id','profile','series_status','step','time','started_at','ended_at','saved_at','cumulative_liters','liters','target','cold','volume','bucket_temp','display','L1','L2','L3','L4','L5','draw_seconds','flow_l_min','electrical_wh','draw_electrical_wh','pre_heat_wh','draw_heat_wh','post_heat_wh','thermal_wh','energy_valid','coherent','draw_valid','pause_seconds','gap','restarts','corrected_at','captures','correction_captures','forecast_before','forecast_after','start_snapshot','end_snapshot','saved_snapshot','series_config','model_before','fit_after','series_finished_at','initial','pending','water_meter_review')
 
 
 def draw_rows(profiles):
     from .draw_calibration import series_for_export
     for profile,data in profiles.items():
         for s in series_for_export(data):
-            cfg=s['config'];common={'series_id':s['id'],'profile':profile,'series_status':s['status'],'target':cfg['target'],'cold':cfg['cold'],'volume':cfg['volume'],'restarts':s.get('restarts',0),'series_config':cfg,'model_before':s.get('model_before'),'fit_after':s.get('fit_after'),'series_finished_at':iso(s.get('finished_at')),'initial':s['initial']}
+            cfg=s['config'];common={'series_id':s['id'],'profile':profile,'series_status':s['status'],'target':cfg['target'],'cold':cfg['cold'],'volume':cfg['volume'],'restarts':s.get('restarts',0),'series_config':cfg,'model_before':s.get('model_before'),'fit_after':s.get('fit_after'),'series_finished_at':iso(s.get('finished_at')),'initial':s['initial'],'water_meter_review':s.get('water_meter_review')}
             yield {**common,'step':0,'time':iso(s['started_at']),'started_at':iso(s['started_at']),'cumulative_liters':0,'gap':s.get('gap'),**s['initial']['fields'],'captures':s['initial']['captures'],'forecast_before':s['initial'].get('forecast_before'),'start_snapshot':s['initial']['snapshot'],'pending':s.get('pending')}
             for step in s['steps']:
                 yield {**common,**step,**step['fields'],'step':step['index'],'time':iso(step['saved_at']),'started_at':iso(step['started_at']),'ended_at':iso(step['ended_at']),'saved_at':iso(step['saved_at']),'corrected_at':iso(step.get('corrected_at'))}
@@ -85,6 +86,9 @@ class Telemetry:
         s=core.current;d=core.db.data;v=core.values;now=s['ts'];options=d.get('telemetry_settings',{});days=options.get('log_days',30);minutes=options.get('log_minutes',5)
         fingerprint={'profile':core.config['profile'],'mode':s['mode'],'cycle':(core.physical_cycle or {}).get('id'),'pause':bool(s.get('compressor_pause')),'model':v.get('modell_typ'),'validation':tuple(v.get(k) for k in ('validierung_wp','validierung_abkuehlung','validierung_heizstab','validierung_kombi')),'fault':s.get('power') is None or s.get('room') is None or s.get('energy') is None,'draw':bool(v.get('entnahme_moeglich')),'operation':d.get('operation_mode'),'gap_count':(core.physical_cycle or {}).get('gap_count',0),'ts':now}
         old=self.previous; changed=len(self.data['events'])
+        fingerprint['meter_report']=s.get('water_meter_report_ts')
+        if fingerprint['meter_report'] is not None and (not old or old.get('meter_report')!=fingerprint['meter_report']):
+            self.event(core,'water_meter_report',{k:s.get(k) for k in WATER_FIELDS})
         rates={field:{k:info.get('cooling',{}).get(k) for k in ('rate_k_h','decay_per_hour','count','validated')} for field,info in d.get('internal_models',{}).get('fields',{}).items()}
         fingerprint['rates']=rates
         if rates and (not old or old.get('rates')!=rates):self.event(core,'cooling_model_rates',rates)
@@ -110,7 +114,7 @@ class Telemetry:
         sampled=False
         if options.get('enabled',False) and (not samples or now-samples[-1]['ts']>=minutes*60):
             reserve=getattr(core,'reserve_values',{})
-            samples.append({'ts':now,'time':iso(now),'profile':core.config['profile'],'mode':s['mode'],'operation':d.get('operation_mode'),'cycle':fingerprint['cycle'],'power':s.get('power'),'energy':s.get('energy'),'room':s.get('room'),'humidity':s.get('humidity'),'estimate':v.get('temperatur_geschaetzt'),'uncertainty':v.get('temperatur_unsicherheit'),'stable_runtime':core.pauses.stable_runtime(now),'reserve_status':reserve.get('status'),'reserve_liters':reserve.get('liters'),'zones':reserve.get('temperatures'),'cop':v.get('cop_geschaetzt'),'ua':v.get('waermeverlust_koeffizient'),'reference_predictions':getattr(core,'reference_live',{}),'compressor_pause':fingerprint['pause']})
+            samples.append({**{k:s.get(k) for k in WATER_FIELDS},'ts':now,'time':iso(now),'profile':core.config['profile'],'mode':s['mode'],'operation':d.get('operation_mode'),'cycle':fingerprint['cycle'],'power':s.get('power'),'energy':s.get('energy'),'room':s.get('room'),'humidity':s.get('humidity'),'estimate':v.get('temperatur_geschaetzt'),'uncertainty':v.get('temperatur_unsicherheit'),'stable_runtime':core.pauses.stable_runtime(now),'reserve_status':reserve.get('status'),'reserve_liters':reserve.get('liters'),'zones':reserve.get('temperatures'),'cop':v.get('cop_geschaetzt'),'ua':v.get('waermeverlust_koeffizient'),'reference_predictions':getattr(core,'reference_live',{}),'compressor_pause':fingerprint['pause']})
             del samples[:-MAX_SAMPLES];self.dirty=True;sampled=True
         # Prune only when a record changed or configuration is edited.
         if sampled or len(self.data['events'])!=changed or now-self.last_flush>=300:self.prune(now,days)

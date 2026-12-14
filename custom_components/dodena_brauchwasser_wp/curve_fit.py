@@ -129,7 +129,7 @@ def _choose_early(rows,linear,automatic=()):
     reports=[]
     def report(m,error):
         return dict(type=m['type'],mae=round(mean(abs(predict(m,r)-r['water']) for r in rows),3),comparison_error=round(error,3) if math.isfinite(error) else None,comparison='Temperaturbereichsgewichtete Anpassung' if small else 'Temperaturbereichsgewichtetes Leave-one-out',band_errors=band_errors(rows,[abs(predict(m,r)-r['water']) for r in rows]),provisional=True,model=m)
-    reports.append(report(linear,base))
+    reports.append({**report(linear,base),'complexity_penalty':0.,'selection_score':round(base,3) if math.isfinite(base) else None})
     for kind,room,name in [('quadratic',False,'Vorläufig quadratisch'),('piecewise',False,'Vorläufig mit Knickpunkt'),('quadratic',True,'Vorläufig quadratisch mit Raumtemperatur'),('exponential',False,'Vorläufig asymptotisch'),('logarithmic',False,'Vorläufig logarithmisch')]:
         # Inferred points aid the final fit, but never count as held-out observations.
         fn=lambda data:fit_shape(data+extra,kind) if kind in ('exponential','logarithmic') else fit_curve(data+extra,kind,room)
@@ -140,6 +140,7 @@ def _choose_early(rows,linear,automatic=()):
         if kind in ('piecewise','exponential','logarithmic'):penalty+=.3
         m['type']=name; m['extrapolation_guard']=True
         m.update(fit_metadata(sum(measurement_weight(r) for r in rows),[r for r in automatic if r.get('room') is not None]))
-        reports.append(report(m,error))
+        reports.append({**report(m,error),'complexity_penalty':penalty,'selection_score':round(error+penalty,3) if math.isfinite(error) else None})
         if math.isfinite(base) and math.isfinite(error) and error+penalty<best[0]:best=(error+penalty,m)
+    for candidate in reports:candidate['selected']=candidate['type']==best[1]['type']
     return best[1],reports

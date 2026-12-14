@@ -95,9 +95,11 @@ def train_report(rows,previous=None,references=(),target=None):
         by_band=band_errors(te,errs)
         ok=mae<=4 and mae<baseline and max(errs)<=8 and all(v['mae']<=4 for v in by_band.values()) and (target is None or temperature_coverage([r for r in te if m['pmin']<=r['power']<=m['pmax']],target,1)['complete'])
         m.update(validation_band_errors=by_band,validation_coverage=temperature_coverage([r for r in te if m['pmin']<=r['power']<=m['pmax']],target,1) if target is not None else None,mae=mae,maximum_error=max(errs),r2=1-sum(e*e for e in errs)/total if total else None)
-        reports.append(dict(type=name,mae=round(mae,3),maximum_error=round(max(errs),3),r2=m['r2'],accepted=ok,band_errors=by_band,model=m))
-        if ok:accepted.append((balanced_error(te,errs)+.08*complexity,m))
+        score=balanced_error(te,errs)+.08*complexity
+        reports.append(dict(type=name,mae=round(mae,3),maximum_error=round(max(errs),3),r2=m['r2'],accepted=ok,band_errors=by_band,selection_score=round(score,3),complexity_penalty=.08*complexity,model=m))
+        if ok:accepted.append((score,m))
     best=min(accepted,key=lambda v:v[0],default=(0,None))[1]
+    for candidate in reports:candidate['best_candidate']=best is not None and candidate['type']==best['type']
     if previous:
         # Keep the existing model unless a genuinely later holdout supports replacing it.
         cutoff=previous.get('validated_until',previous.get('trained_until',float('inf')))

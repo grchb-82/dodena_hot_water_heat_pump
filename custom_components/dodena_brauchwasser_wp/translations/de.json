@@ -59,7 +59,13 @@
           "humidity": "Luftfeuchtigkeit (optional)",
           "air_warning": "Lufttemperatur Vorwarnung (°C)",
           "push_warnings": "Warnmeldungen zusätzlich per Push",
-          "push_maintenance": "Wartung zusätzlich per Push"
+          "push_maintenance": "Wartung zusätzlich per Push",
+          "water_meter": "Gesamtwasserzähler (optional)",
+          "water_flow": "Gesamtwasser-Volumenstrom (optional)",
+          "water_meter_interval": "Maximaler Abstand echter Zählerberichte (s)",
+          "water_meter_delay": "Maximale Mess- und Meldeverzögerung (s)",
+          "water_meter_resolution": "Zählerauflösung (Liter)",
+          "water_auto_no_draw": "Verlässliche periodische Zählerberichte für Entnahmefreiheit verwenden (optional)"
         }
       },
       "nfc": {
@@ -86,7 +92,8 @@
       "duplicate_name": "Gerätename bereits vergeben.",
       "device_name_invalid": "Bitte einen Gerätenamen eingeben (1–100 Zeichen).",
       "presence_required": "Anwesenheit für die Empfänger zuordnen.",
-      "migration_source_changed": "Zur Übernahme der Kalibrierung müssen Leistungs- und Energiequelle unverändert bleiben."
+      "migration_source_changed": "Zur Übernahme der Kalibrierung müssen Leistungs- und Energiequelle unverändert bleiben.",
+      "water_units": "Gesamtzähler in L oder m³, Volumenstrom in L/min oder kompatibler Einheit wählen."
     },
     "abort": {
       "single_instance_allowed": "Nur eine Instanz zulässig."
@@ -152,7 +159,13 @@
           "humidity": "Luftfeuchtigkeit (optional)",
           "air_warning": "Lufttemperatur Vorwarnung (°C)",
           "push_warnings": "Warnmeldungen zusätzlich per Push",
-          "push_maintenance": "Wartung zusätzlich per Push"
+          "push_maintenance": "Wartung zusätzlich per Push",
+          "water_meter": "Gesamtwasserzähler (optional)",
+          "water_flow": "Gesamtwasser-Volumenstrom (optional)",
+          "water_meter_interval": "Maximaler Abstand echter Zählerberichte (s)",
+          "water_meter_delay": "Maximale Mess- und Meldeverzögerung (s)",
+          "water_meter_resolution": "Zählerauflösung (Liter)",
+          "water_auto_no_draw": "Verlässliche periodische Zählerberichte für Entnahmefreiheit verwenden (optional)"
         }
       },
       "nfc": {
@@ -179,7 +192,8 @@
       "duplicate_name": "Gerätename bereits vergeben.",
       "device_name_invalid": "Bitte einen Gerätenamen eingeben (1–100 Zeichen).",
       "presence_required": "Anwesenheit für die Empfänger zuordnen.",
-      "migration_source_changed": "Zur Übernahme der Kalibrierung müssen Leistungs- und Energiequelle unverändert bleiben."
+      "migration_source_changed": "Zur Übernahme der Kalibrierung müssen Leistungs- und Energiequelle unverändert bleiben.",
+      "water_units": "Gesamtzähler in L oder m³, Volumenstrom in L/min oder kompatibler Einheit wählen."
     }
   }
 }
