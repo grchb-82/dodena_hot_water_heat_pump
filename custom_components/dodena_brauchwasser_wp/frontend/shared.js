@@ -1,5 +1,5 @@
 /** Shared, local-only dashboard discovery and native-card helpers. */
-export const VERSION = '0.1.19';
+export const VERSION = '0.1.20';
 export const ICON = '/dodena_hot_water_heat_pump-icon.png';
 export const CARD_NAMES = {
   uebersicht: ['Warmwasserübersicht', 'Hot water overview'],
@@ -113,6 +113,8 @@ const EN = {
   entnahme_letzte_warmmenge:'Last session · bucket means ≥ target − 1 K', entnahme_oberzone_status:'Outlet zone investigation',
   entnahme_durchfluss_gemessen:'Measured flow', entnahme_durchfluss_vorschlag:'Suggested flow setting',
   entnahme_kaltvorlauf_gelernt:'Learned cold preflow', entnahme_lieferfaktor:'Effective delivery factor',
+  warmwasservorrat_szenario_cold_learning:'Scenario with estimated cold-water use',
+  cold_water_status:'Cold-water learning status', learn_wc_flush:'Learn WC flush',
   draw_use_flow:'Apply measured flow', draw_start:'Start session / save initial readings', draw_begin:'Begin bucket fill',
   draw_end:'End bucket fill', draw_save:'Save bucket', draw_correct:'Correct last step', draw_clear:'Discard input',
   draw_finish:'Complete session', draw_abort:'Abort session', draw_input_liters:'Actual liters', draw_input_bucket_temp:'Mixed bucket temperature',

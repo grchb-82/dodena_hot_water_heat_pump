@@ -104,6 +104,15 @@ def latest_anchor(rows, series, now):
     return max(anchors,key=lambda a:a['at'],default=None)
 
 
+def latest_display_reference(rows, now):
+    """Return the time of a recent real display measurement without probe data."""
+    return max(
+        (ts for row in rows if real(row) and value(row, 'display') is not None
+         and (ts := _time(row)) is not None and 0 <= now - ts <= MAX_ANCHOR_AGE),
+        default=None,
+    )
+
+
 def restore_reference(thermal, anchor, snapshot):
     """Rebase the observer at an actual draw measurement, without adding a fit row."""
     result=dict(thermal)

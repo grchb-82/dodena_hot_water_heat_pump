@@ -47,17 +47,34 @@ def update(core,now,temperature,suspected):
     result.update(block_reason=reason,recovery=recovery,last_suspected_draw=state.get('last_suspected_draw'),last_known_draw=state.get('last_known_draw_ts'),legacy_draw_review=state.get('legacy_draw_review'))
     meter=getattr(core,'water_meter',None)
     scenarios={}; scenario_info=None
+    learned_scenarios = {}
+    learning = getattr(core, 'cold_water', None)
+    learning_enabled = learning is not None and learning.enabled
     if meter and not active:
         anchor=evidence.latest_anchor(rows,series,now.timestamp())
-        if anchor:
-            total=meter.scenario_consumption(anchor['observed_from'])
+        origin = anchor['observed_from'] if anchor else None
+        if origin is None and learning_enabled and not core.profile['calibration_fields']:
+            origin = evidence.latest_display_reference(rows, now.timestamp())
+        if origin is not None:
+            total = meter.scenario_consumption(origin)
             # Keep the existing forecast gate intact. Scenarios explicitly
             # condition on the no-draw thermal model and covered meter volume.
             conditional=result if result.get('liters') else reserve.forecast(state,rows,series,core.config['volume'],target_for(d,core.config,now),temperature,snapshot,core.physical_cycle,now.timestamp(),False,d.get('internal_models',{}),stable)
             scenarios=scenario_bounds(conditional,total,core.config['volume'])
-            if scenarios:scenario_info={'reported_total_upper_l':round(total,3),'covered_until':meter.last[0]-meter.settings['water_meter_delay'],'anchor':anchor['observed_from'],'conditional':True}
+            if scenarios:
+                covered_until = meter.last[0] - meter.settings['water_meter_delay']
+                scenario_info = {'reported_total_upper_l': round(total, 3), 'covered_until': covered_until,
+                                 'anchor': origin, 'conditional': True}
+                if learning_enabled:
+                    estimates = learning.deductions(origin, covered_until)
+                    cold_liters = sum(estimates.values())
+                    if 0 < cold_liters <= total:
+                        learned_scenarios = scenario_bounds(conditional, total - cold_liters, core.config['volume'])
+                        scenario_info['estimated_cold_l'] = {key: round(value, 3) for key, value in estimates.items()}
     result['water_meter_scenarios']=scenarios
     result['water_meter_scenario_info']=scenario_info
+    if learned_scenarios:
+        result['water_meter_cold_learning'] = learned_scenarios
     core.reserve_values=result
     v=draw.display_values(state)
     if core.profile['calibration_fields']:
@@ -77,7 +94,9 @@ def update(core,now,temperature,suspected):
     # Python renders 38.0 vs 38 differently: normalize numerical target keys.
     target=result['target'];v['warmwasservorrat_zielmenge']=result['liters'].get(str(int(target)) if float(target).is_integer() else str(target))
     for t in reserve.TARGETS:v[f'warmwasservorrat_{t}']=result['liters'].get(str(t))
-    scenario=scenarios.get(str(int(target)) if float(target).is_integer() else str(target),{})
+    target_key = str(int(target)) if float(target).is_integer() else str(target)
+    scenario = scenarios.get(target_key, {})
+    v['warmwasservorrat_szenario_cold_learning'] = learned_scenarios.get(target_key, {}).get('min')
     v.update(warmwasservorrat_szenario_min=scenario.get('min'),warmwasservorrat_szenario_max=scenario.get('max'))
     for i,k in enumerate(('oben','mitte','unten')):v['warmwasservorrat_'+k]=result['temperatures'][i] if result['temperatures'] else None
     report=d.get('reference_comparison_report',{});models=report.get('variants',{});p=numeric(snapshot.get('power'));room=numeric(snapshot.get('room'))

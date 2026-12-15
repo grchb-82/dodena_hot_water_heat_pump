@@ -40,6 +40,7 @@ class WaterMeter:
         self.status = 'not_configured'
         self.valid = False
         self.flow = None
+        self.flow_stamp = None
         self.positive_flow = deque(maxlen=4096)
         self.now = 0.
         self.settings = DEFAULTS.copy()
@@ -65,6 +66,7 @@ class WaterMeter:
         flow_state = hass.states.get(flow_id) if flow_id else None
         ft = report_time(flow_state)
         self.flow = converted(flow_state, FLOW_UNITS) if ft is not None and 0 <= now-ft <= cfg['water_meter_interval'] else None
+        self.flow_stamp = ft if self.flow is not None else None
         if self.flow is not None and self.flow > 0 and (not self.positive_flow or ft > self.positive_flow[-1]):
             self.positive_flow.append(ft)
         self.valid = False
@@ -177,9 +179,12 @@ class WaterMeter:
             return None
         amount = self.consumption(since-30, since+30)
         if amount is not None:
-            if amount == 0 and self.settings['water_meter_resolution'] <= 1:
+            if amount > 0:
+                return 'consumption_possible'
+            if self.settings['water_meter_resolution'] <= 1:
                 return 'no_reported_consumption'
-            return 'consumption_possible'
+            # A coarse meter cannot resolve the suspected draw either way.
+            return None
         if self.valid and self.now-since < self.settings['water_meter_interval']+self.settings['water_meter_delay']+30:
             return 'waiting'
         return None

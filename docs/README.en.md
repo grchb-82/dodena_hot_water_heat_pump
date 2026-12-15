@@ -4,12 +4,12 @@ Local Home Assistant integration for virtual temperature estimation, energy moni
 
 Add `https://github.com/grchb-82/dodena_hot_water_heat_pump` as a custom integration repository in Marketplace/HACS, download and restart Home Assistant. For manual installation copy `custom_components/dodena_brauchwasser_wp` into `/config/custom_components/`. Back up first. Existing users must retain their config entry; the integration uses the `dodena_brauchwasser_wp` domain. Configure power, energy and ambient temperature sources on first setup.
 
-Add DODENA cards directly using the dashboard card picker after restarting and reloading the frontend. Select the device in the visual editor. If storage-managed resource registration is unavailable, add `/dodena_hot_water_heat_pump/dodena-cards.js?v=0.1.19` as a JavaScript module in the dashboard resource settings or the existing YAML resource list. Native YAML card export is available using the configuration button. Estimated temperatures, uncertainty and heating time are not guaranteed and must not be used for safety or hygiene decisions. Live Home Assistant and Marketplace installation remain unverified. See the [German documentation](README.de.history.md) for detailed operating instructions.
+Add DODENA cards directly using the dashboard card picker after restarting and reloading the frontend. Select the device in the visual editor. If storage-managed resource registration is unavailable, add `/dodena_hot_water_heat_pump/dodena-cards.js?v=0.1.20` as a JavaScript module in the dashboard resource settings or the existing YAML resource list. Native YAML card export is available using the configuration button. Estimated temperatures, uncertainty and heating time are not guaranteed and must not be used for safety or hygiene decisions. Live Home Assistant and Marketplace installation remain unverified. See the [German documentation](README.de.history.md) for detailed operating instructions.
 
 
 ## Calibration settings
 
-Set independent heating and cooling request intervals from 5 to 120 minutes in five-minute increments. Both default to 30 minutes. The per-phase timer starts at the last successful measurement or request. Tapping a calibration notification opens the associated device page in the Companion App. The latest calibration eligibility sensor, CSV and diagnostics explain individual learning decisions. Extended measurements include per-field observation context. See [release notes](RELEASE_NOTES_v0.1.19.md).
+Set independent heating and cooling request intervals from 5 to 120 minutes in five-minute increments. Both default to 30 minutes. The per-phase timer starts at the last successful measurement or request. Tapping a calibration notification opens the associated device page in the Companion App. The latest calibration eligibility sensor, CSV and diagnostics explain individual learning decisions. Extended measurements include per-field observation context. See [release notes](RELEASE_NOTES_v0.1.20.md).
 
 ## Cycle continuity and experimental model comparison
 
@@ -25,3 +25,14 @@ The optional operating log defaults to off, with a five-minute sampling interval
 ## Whole-house water meter
 
 Configure the optional cumulative water meter and flow sensor in integration options. Set the maximum actual report gap (default 300 s), maximum measurement/report delay (60 s) and meter resolution (1 L) to match the source. Automatic draw-free confirmation is disabled by default; enable it only for reliable physical meter reports, including unchanged values, covering the entire supply to the heat pump. Home Assistant report freshness alone is not proof of a new physical reading. Resolutions above 1 L cannot establish automatic zero-consumption evidence. Restarts, gaps and counter resets break meter evidence. Total consumption does not identify the hot-water fraction. Reserve scenarios are conditional estimates and not guaranteed physical bounds. Endpoint power review and reference-policy prediction errors are also available in diagnostics.
+
+
+## Optional cold-water learning
+
+Enable cold-water learning in the integration options and select a whole-house cumulative meter with a resolution of 1 L or finer. The meter needs frequent physical readings, including unchanged readings. The possible draw window, including publication delay, must fit within 180 seconds. An optional flow sensor can help identify individual starts and multiple bursts.
+
+Start WC learning on the **DODENA Hot water availability** card, then flush once within 90 seconds while other fixtures are idle. Repeat for at least three examples of each flush size. For the dishwasher, select the Home Connect **Operation state** sensor or a program-running binary sensor. For the washing machine, select its on/off binary sensor and its power sensor in W or kW. The default activity threshold is 10 W. The washer can stay in the same cycle for up to 15 minutes below that threshold. Enable each appliance's cold-only flag after confirming how it is connected.
+
+Appliance attribution compares volume and time within the same operating or power phase across at least three earlier runs. When matching episodes are covered by the meter, the card can show an additional mixed-water estimate with their likely cold-water use taken into account. Simultaneous water use, limited meter resolution and publication delays can leave consumption unidentified or lead to incorrect attribution. The cold-water status sensor shows the last evaluated episode and the number of examples available for each consumer.
+
+For the Generic profile, a recent real display reading can serve as the starting point for the meter scenarios.

@@ -8,6 +8,7 @@ from .profile_validator import BOUNDS
 from .nfc import LABELS, tag_mapping
 from .instances import conflict, entries
 from .water_meter import DEFAULTS as METER_DEFAULTS, TOTAL_UNITS, FLOW_UNITS
+from .cold_water import COLD_FLAGS, DEFAULT_WASHER_WATTS, POWER_UNITS, SOURCE_DOMAINS
 
 def schema(defaults,hass,fresh=False,options=False):
     fields={}
@@ -21,6 +22,16 @@ def schema(defaults,hass,fresh=False,options=False):
     for k,lo,hi in [('water_meter_interval',30,1800),('water_meter_delay',0,900),('water_meter_resolution',.01,100)]:
         fields[vol.Required(k,default=defaults.get(k,METER_DEFAULTS[k]))]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))
     fields[vol.Required('water_auto_no_draw',default=defaults.get('water_auto_no_draw',False))]=selector.BooleanSelector()
+    for key, domains in SOURCE_DOMAINS.items():
+        suggestion = {'suggested_value': defaults[key]} if defaults.get(key) else {}
+        fields[vol.Optional(key, description=suggestion)] = selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=list(domains))
+        )
+    for key in COLD_FLAGS:
+        fields[vol.Required(key, default=defaults.get(key, False))] = selector.BooleanSelector()
+    fields[vol.Required('washer_start_watts', default=defaults.get('washer_start_watts', DEFAULT_WASHER_WATTS))] = (
+        vol.All(vol.Coerce(float), vol.Range(min=1, max=100))
+    )
     for k in ('power','energy','room','supply'):
         domain={'supply':'switch','person':'person'}.get(k,'sensor')
         fields[vol.Required(k) if fresh else vol.Required(k,default=defaults[k])]=selector.EntitySelector(selector.EntitySelectorConfig(domain=domain))
@@ -64,10 +75,37 @@ def check(hass,data,check_model=True):
         if data.get(key):
             state=hass.states.get(data[key])
             if state is None or str(state.attributes.get('unit_of_measurement','')).strip().lower() not in units:return 'water_units'
+    issue = check_cold_water(hass, data)
+    if issue:
+        return issue
     phones=recipients(data['phones'])
     if any(not p.startswith('notify.mobile_app_') or not hass.services.has_service('notify',p.split('.',1)[1]) for p in phones): return 'phones'
     if phones and not data.get('person') and not data.get('individual_presence'):return 'presence_required'
     return None
+
+def check_cold_water(hass, data):
+    if data.get('cold_water_learning') and not data.get('water_meter'):
+        return 'cold_meter_required'
+    if bool(data.get('washer_state')) != bool(data.get('washer_power')):
+        return 'washer_inputs_required'
+    sources = []
+    for key, domains in SOURCE_DOMAINS.items():
+        entity_id = data.get(key)
+        if not entity_id:
+            continue
+        if not isinstance(entity_id, str) or entity_id.partition('.')[0] not in domains:
+            return 'cold_source_invalid'
+        state = hass.states.get(entity_id)
+        if state is None:
+            return 'cold_source_invalid'
+        if key == 'washer_power' and str(state.attributes.get('unit_of_measurement', '')).strip().lower() not in POWER_UNITS:
+            return 'washer_power_units'
+        sources.append(entity_id)
+    reserved = {data.get(key) for key in ('water_meter', 'water_flow', 'power', 'energy', 'room', 'supply', 'humidity')}
+    if len(set(sources)) != len(sources) or reserved.intersection(sources):
+        return 'cold_source_invalid'
+    return None
+
 
 def profile_schema(default):
     return vol.Schema({vol.Required('profile',default=default):selector.SelectSelector(selector.SelectSelectorConfig(options=[{'value':k,'label':v['label']} for k,v in PROFILES.items()],mode=selector.SelectSelectorMode.DROPDOWN))})
@@ -88,6 +126,7 @@ class Flow(config_entries.ConfigFlow,domain=DOMAIN):
         errors={}; defaults={**DEFAULTS,**profile_for(self.selected_profile)['parameters'],'profile':self.selected_profile}
         if user_input is not None:
             user_input={**user_input,'profile':self.selected_profile,'person':user_input.get('person'),'humidity':user_input.get('humidity'),'water_meter':user_input.get('water_meter'),'water_flow':user_input.get('water_flow')}
+            user_input.update({key: user_input.get(key) for key in SOURCE_DOMAINS})
             err=check(self.hass,user_input) or conflict(entries(self.hass),user_input,check_tags=False)
             if not err:
                 self.pending={**user_input,'device_name':user_input['device_name'].strip(),'person':user_input.get('person')}
@@ -127,6 +166,7 @@ class Options(config_entries.OptionsFlow):
         errors={}
         if user_input is not None:
             user_input={**user_input,'profile':self.selected_profile,'person':user_input.get('person'),'humidity':user_input.get('humidity'),'water_meter':user_input.get('water_meter'),'water_flow':user_input.get('water_flow')}
+            user_input.update({key: user_input.get(key) for key in SOURCE_DOMAINS})
             err=check(self.hass,{**DEFAULTS,**self.config_entry.data,**self.config_entry.options,**user_input,'person':user_input.get('person')},check_model=False) or conflict(entries(self.hass),user_input,getattr(self.config_entry,'entry_id',None),check_tags=False)
             if user_input.get('legacy_green') and any(previous.get(k)!=user_input.get(k) for k in ('power','energy')):
                 err='migration_source_changed'

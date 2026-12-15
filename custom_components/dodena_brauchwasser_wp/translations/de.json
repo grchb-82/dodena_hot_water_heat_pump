@@ -65,7 +65,14 @@
           "water_meter_interval": "Maximaler Abstand echter Zählerberichte (s)",
           "water_meter_delay": "Maximale Mess- und Meldeverzögerung (s)",
           "water_meter_resolution": "Zählerauflösung (Liter)",
-          "water_auto_no_draw": "Verlässliche periodische Zählerberichte für Entnahmefreiheit verwenden (optional)"
+          "water_auto_no_draw": "Verlässliche periodische Zählerberichte für Entnahmefreiheit verwenden (optional)",
+          "cold_water_learning": "Kaltwasserverbrauch aus häufigen, tatsächlichen Zählerablesungen lernen (optional)",
+          "dishwasher_state": "Geschirrspüler · Betriebszustand (Home Connect oder Programm-Binärsensor)",
+          "dishwasher_cold_only": "Geschirrspüler hat ausschließlich einen Kaltwasseranschluss",
+          "washer_state": "Waschmaschine · Ein/Aus-Binärsensor",
+          "washer_power": "Waschmaschine · Leistung (W oder kW)",
+          "washer_start_watts": "Waschmaschine · Leistungsschwelle für Aktivität (W)",
+          "washer_cold_only": "Waschmaschine hat ausschließlich einen Kaltwasseranschluss"
         }
       },
       "nfc": {
@@ -93,7 +100,11 @@
       "device_name_invalid": "Bitte einen Gerätenamen eingeben (1–100 Zeichen).",
       "presence_required": "Anwesenheit für die Empfänger zuordnen.",
       "migration_source_changed": "Zur Übernahme der Kalibrierung müssen Leistungs- und Energiequelle unverändert bleiben.",
-      "water_units": "Gesamtzähler in L oder m³, Volumenstrom in L/min oder kompatibler Einheit wählen."
+      "water_units": "Gesamtzähler in L oder m³, Volumenstrom in L/min oder kompatibler Einheit wählen.",
+      "cold_meter_required": "Für das Kaltwasserlernen einen kumulativen Gesamtwasserzähler auswählen.",
+      "washer_inputs_required": "Für die Waschmaschine sowohl Ein/Aus-Binärsensor als auch Leistungssensor auswählen.",
+      "cold_source_invalid": "Für die Geräte unterschiedliche vorhandene Entitäten auswählen.",
+      "washer_power_units": "Einen Leistungssensor der Waschmaschine in W oder kW auswählen."
     },
     "abort": {
       "single_instance_allowed": "Nur eine Instanz zulässig."
@@ -165,7 +176,14 @@
           "water_meter_interval": "Maximaler Abstand echter Zählerberichte (s)",
           "water_meter_delay": "Maximale Mess- und Meldeverzögerung (s)",
           "water_meter_resolution": "Zählerauflösung (Liter)",
-          "water_auto_no_draw": "Verlässliche periodische Zählerberichte für Entnahmefreiheit verwenden (optional)"
+          "water_auto_no_draw": "Verlässliche periodische Zählerberichte für Entnahmefreiheit verwenden (optional)",
+          "cold_water_learning": "Kaltwasserverbrauch aus häufigen, tatsächlichen Zählerablesungen lernen (optional)",
+          "dishwasher_state": "Geschirrspüler · Betriebszustand (Home Connect oder Programm-Binärsensor)",
+          "dishwasher_cold_only": "Geschirrspüler hat ausschließlich einen Kaltwasseranschluss",
+          "washer_state": "Waschmaschine · Ein/Aus-Binärsensor",
+          "washer_power": "Waschmaschine · Leistung (W oder kW)",
+          "washer_start_watts": "Waschmaschine · Leistungsschwelle für Aktivität (W)",
+          "washer_cold_only": "Waschmaschine hat ausschließlich einen Kaltwasseranschluss"
         }
       },
       "nfc": {
@@ -193,7 +211,11 @@
       "device_name_invalid": "Bitte einen Gerätenamen eingeben (1–100 Zeichen).",
       "presence_required": "Anwesenheit für die Empfänger zuordnen.",
       "migration_source_changed": "Zur Übernahme der Kalibrierung müssen Leistungs- und Energiequelle unverändert bleiben.",
-      "water_units": "Gesamtzähler in L oder m³, Volumenstrom in L/min oder kompatibler Einheit wählen."
+      "water_units": "Gesamtzähler in L oder m³, Volumenstrom in L/min oder kompatibler Einheit wählen.",
+      "cold_meter_required": "Für das Kaltwasserlernen einen kumulativen Gesamtwasserzähler auswählen.",
+      "washer_inputs_required": "Für die Waschmaschine sowohl Ein/Aus-Binärsensor als auch Leistungssensor auswählen.",
+      "cold_source_invalid": "Für die Geräte unterschiedliche vorhandene Entitäten auswählen.",
+      "washer_power_units": "Einen Leistungssensor der Waschmaschine in W oder kW auswählen."
     }
   }
 }

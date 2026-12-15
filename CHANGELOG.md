@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.20
+
+- Treat unchanged coarse-meter readings as inconclusive when assessing a possible draw.
+- Add WC flush learning to the hot-water availability card.
+- Learn dishwasher fills from Home Connect and washing-machine fills from on/off and power readings.
+- Show a conditional mixed-water estimate that accounts for likely cold-water consumption.
+- See [English release notes](docs/RELEASE_NOTES_v0.1.20.md).
+
 ## 0.1.19
 
 - Use a robust median of stable compressor power before inferred heating endpoints and retain the original endpoint reading.

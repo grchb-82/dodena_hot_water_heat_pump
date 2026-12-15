@@ -1,4 +1,4 @@
-# DODENA Hot Water Heat Pump – 0.1.19
+# DODENA Hot Water Heat Pump – 0.1.20
 
 ![DODENA Hot Water Heat Pump](custom_components/dodena_brauchwasser_wp/brand/icon.png)
 
@@ -30,7 +30,7 @@ Den vollständigen Ordner `custom_components/dodena_brauchwasser_wp` nach `/conf
 
 Nach dem Neustart die HA-App bzw. den Browser vollständig neu laden. Im Dashboard auf **Bearbeiten → Karte hinzufügen** gehen, nach **DODENA** suchen und die gewünschte Karte auswählen. Bei mehreren Geräten im visuellen Karteneditor die passende Instanz wählen. Titel, Logo und je nach Karte kompakte Darstellung und Zusatzdetails sind einstellbar. Für den direkten Sprung zur Entnahmekalibrierung kann in der Vorratskarte ein lokaler Dashboard-Pfad eingetragen werden.
 
-Die Integration registriert die mitgelieferte JavaScript-Ressource bei speicherverwalteten Dashboard-Ressourcen automatisch. Wenn die automatische Registrierung nicht möglich ist, unter Einstellungen → Dashboards → Ressourcen die URL `/dodena_hot_water_heat_pump/dodena-cards.js?v=0.1.19` als JavaScript-Modul hinzufügen. Bei YAML-verwalteten Ressourcen die URL mit `type: module` in der bestehenden Lovelace-Ressourcenliste ergänzen; keine bestehende Ressourcenliste ersetzen. Danach das Frontend neu laden. Keine zusätzliche HACS-Frontend-Installation nötig.
+Die Integration registriert die mitgelieferte JavaScript-Ressource bei speicherverwalteten Dashboard-Ressourcen automatisch. Wenn die automatische Registrierung nicht möglich ist, unter Einstellungen → Dashboards → Ressourcen die URL `/dodena_hot_water_heat_pump/dodena-cards.js?v=0.1.20` als JavaScript-Modul hinzufügen. Bei YAML-verwalteten Ressourcen die URL mit `type: module` in der bestehenden Lovelace-Ressourcenliste ergänzen; keine bestehende Ressourcenliste ersetzen. Danach das Frontend neu laden. Keine zusätzliche HACS-Frontend-Installation nötig.
 
 Alternativ unter Konfiguration „Dashboard-Karten exportieren“ drücken und die gewünschte `/config/dodena_dashboard_<entry_id>_<karte>.yaml` als manuelle Karte einfügen.
 
@@ -83,14 +83,14 @@ Ereignis- und Betriebsdatenaufbewahrung: standardmäßig 30 Tage, einstellbar 1�
 
 Die Betriebsart ist virtuell; sie steuert die Wärmepumpe nicht. Die geschätzte Temperatur ist kein Sicherheits- oder Hygienesensor. Nicht jede Wasserentnahme ist erkennbar. Modellfehler und Heizdauer sind keine garantierten Werte. Die lokale Testsuite ersetzt keinen Live-Test in Home Assistant oder Marketplace.
 
-[Release Notes (English)](docs/RELEASE_NOTES_v0.1.19.md) · [Änderungsprotokoll](CHANGELOG.md) · [Ausführliche deutsche Dokumentation und Versionshistorie](docs/README.de.history.md) · [English](docs/README.en.md)
+[Release Notes (English)](docs/RELEASE_NOTES_v0.1.20.md) · [Änderungsprotokoll](CHANGELOG.md) · [Ausführliche deutsche Dokumentation und Versionshistorie](docs/README.de.history.md) · [English](docs/README.en.md)
 
 ## Lizenz
 
 MIT – siehe [LICENSE](LICENSE).
 
 
-## Optionaler Gesamtwasserzähler (ab 0.1.19)
+## Optionaler Gesamtwasserzähler
 
 Unter **Einstellungen → Geräte & Dienste → DODENA → Konfigurieren** den kumulativen Gesamtwasserzähler und optional den Volumenstromsensor auswählen. Unterstützte Volumen- und Durchflusseinheiten werden in Liter bzw. Liter/min umgerechnet.
 
@@ -102,3 +102,20 @@ Unter **Einstellungen → Geräte & Dienste → DODENA → Konfigurieren** den k
 Bei AI-on-the-Edge den maximalen Berichtsabstand etwas größer als das tatsächliche Messintervall wählen. `last_reported` in Home Assistant belegt nur eine Zustandsmeldung, nicht zwingend eine neue physische Ablesung. Rücksetzungen, Sprünge, veraltete Berichte und HA-Neustarts unterbrechen die Zählerbeobachtung.
 
 Ein gemessener Gesamtverbrauch beweist keine Warmwasserentnahme. Die Vorratskarte kann bei hinreichender Beobachtung zwei bedingte Szenarien (gesamter beobachteter Verbrauch kalt bzw. warm) zeigen. Sie sind keine garantierten physikalischen Grenzen; nicht gemeldeter Verbrauch kann fehlen. Manuelle Entnahmebestätigungen bleiben möglich. Der Referenzvergleich zeigt außerdem auffällige automatische Abschaltleistungen und Prognosefehler nach Temperaturbereich.
+
+
+## Kaltwasserverbrauch lernen
+
+Aktiviere unter **Einstellungen → Geräte & Dienste → DODENA → Konfigurieren** das Kaltwasserlernen für den Gesamtwasserzähler. Die Erkennung braucht tatsächliche Messberichte, auch bei unverändertem Zählerstand. Der Zähler muss mindestens auf 1 l auflösen. Das mögliche Zeitfenster eines Verbrauchs einschließlich Meldeverzögerung darf höchstens 180 Sekunden betragen. Ein verzögert meldender Zähler mit Ablesungen alle fünf Minuten ist dafür in der Regel zu langsam. Häufigere Ablesungen und ein optionaler Volumenstromsensor verbessern die zeitliche Zuordnung.
+
+| Verbraucher | Einrichtung |
+|---|---|
+| WC-Spülung | In **DODENA Warmwasservorrat** bei ruhigem Zähler **Lernen starten** und innerhalb von 90 Sekunden einmal spülen. Während des Versuchs andere Wasserentnahmen vermeiden. Für eine automatische Zuordnung braucht jede Spülmenge mindestens drei vergleichbare Beispiele. |
+| Geschirrspüler | Den Home-Connect-Sensor **Betriebszustand** oder einen Programm-Binärsensor auswählen. Die Zuordnung nur bei bestätigtem Kaltwasseranschluss freigeben. |
+| Waschmaschine | Den Ein/Aus-Binärsensor und den Leistungssensor in W oder kW auswählen. Die Zuordnung nur bei bestätigtem Kaltwasseranschluss freigeben. Die Leistungsschwelle startet bei 10 W. Unter der Schwelle kann der laufende Zyklus bis zu 15 Minuten in einer Ruhephase bleiben. |
+
+Die Geräteprofile vergleichen Wassermenge, Zeitpunkt im Programm und Betriebs- beziehungsweise Leistungsphase. Bei verfügbaren Volumenstromdaten zählen auch beobachtete Durchflusswechsel und die Dauer eines erkennbaren Einzelverbrauchs. Eine automatische Zuordnung benötigt drei passende frühere Programme. Mehrere gleichzeitig aktive Geräte, Beobachtungslücken und mehrdeutige Verbräuche können die Zuordnung verhindern. Lernbeispiele werden pro Instanz und Eingangsquelle gespeichert.
+
+Die Vorratskarte zeigt bei ausreichender Zählerabdeckung das zusätzliche **Modellszenario mit geschätztem Kaltwasser**. Es zieht nur den zugeordneten Teil des gemeldeten Gesamtverbrauchs ab. Die Schätzung kann bei gleichzeitiger Nutzung anderer Zapfstellen irren. Der Lernstatussensor zeigt Beispiele pro Verbraucher, die Gerätezustände und das Ergebnis der letzten ausgewerteten Entnahme.
+
+Beim Profil Generic genügt für den Szenariostart eine aktuelle, tatsächlich abgelesene Displaytemperatur.

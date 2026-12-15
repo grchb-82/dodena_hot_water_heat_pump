@@ -25,6 +25,11 @@ def cards(title,fields,lookup,maintenance_intervals,maintenance_events):
     # All rows resolve through this device's entity registry.
     reserve=[('sensor','warmwasservorrat_status','Prognosequalität'),('sensor','warmwasservorrat_mitteltemperatur','Mittlere Speichertemperatur · geschätzt'),('sensor','warmwasservorrat_energie','Thermischer Inhalt · geschätzt')]+[('sensor',f'warmwasservorrat_{t}',f'Mischwasser bei {t} °C · geschätzt') for t in (35,38,40,45,50,55)]+[('sensor','warmwasservorrat_zieltemperatur','Duschtemperatur'),('sensor','warmwasservorrat_zielmenge','Mischwasser bei Duschtemperatur · geschätzt'),('sensor','warmwasservorrat_duschdauer','Duschdauer · geschätzt'),('sensor','warmwasservorrat_oben','Effektive Zone L3'),('sensor','warmwasservorrat_mitte','Effektive Zone L1'),('sensor','warmwasservorrat_unten','Effektive Zone L2')]
     reserve.extend([('sensor','water_meter_status','Wasserzähler · Datenqualität'),('sensor','warmwasservorrat_szenario_min','Modellszenario · alles Warmwasser'),('sensor','warmwasservorrat_szenario_max','Modellszenario · alles Kaltwasser')])
+    reserve.extend([
+        ('sensor', 'warmwasservorrat_szenario_cold_learning', 'Modellszenario · mit geschätztem Kaltwasser'),
+        ('sensor', 'cold_water_status', 'Kaltwasser · Lernstatus'),
+        ('button', 'learn_wc_flush', 'WC-Spülung lernen'),
+    ])
     reserve_card=entities('Warmwasservorrat',reserve)
     fill=lookup('sensor','warmwasservorrat_fuellstand')
     if fill:

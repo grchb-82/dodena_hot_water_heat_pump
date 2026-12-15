@@ -1,5 +1,5 @@
 /** Guided state-machine UI. Only explicit user actions call native HA buttons. */
-import { element, entityId, entityState, numberState, displayNumber, usableState, fieldLabel, tr, shell, nativeCard, translateNative } from './shared.js?v=0.1.19';
+import { element, entityId, entityState, numberState, displayNumber, usableState, fieldLabel, tr, shell, nativeCard, translateNative } from './shared.js?v=0.1.20';
 const PHASE_ACTIONS={idle:['start','clear'],ready:['begin','correct','finish','abort'],drawing:['end','abort'],interrupted_draw:['end','abort'],awaiting_values:['save','clear','abort'],correction:['save','clear','abort']};
 const ACTIONS={
   start:['Messreihe starten','Start measurement session'],begin:['Eimerfüllung beginnen','Begin bucket fill'],end:['Eimerfüllung beendet','End bucket fill'],

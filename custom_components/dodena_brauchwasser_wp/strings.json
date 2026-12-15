@@ -65,7 +65,14 @@
           "water_meter_interval": "Maximum gap between actual meter reports (s)",
           "water_meter_delay": "Maximum measurement and reporting delay (s)",
           "water_meter_resolution": "Meter resolution (litres)",
-          "water_auto_no_draw": "Use reliable periodic meter reports for draw-free evidence (optional)"
+          "water_auto_no_draw": "Use reliable periodic meter reports for draw-free evidence (optional)",
+          "cold_water_learning": "Learn cold-water use from frequent, actual meter readings (optional)",
+          "dishwasher_state": "Dishwasher operation state (Home Connect or program-running binary sensor)",
+          "dishwasher_cold_only": "Dishwasher is connected to cold water only",
+          "washer_state": "Washing machine on/off binary sensor",
+          "washer_power": "Washing machine power (W or kW)",
+          "washer_start_watts": "Washing machine activity threshold (W)",
+          "washer_cold_only": "Washing machine is connected to cold water only"
         }
       },
       "nfc": {
@@ -93,7 +100,11 @@
       "device_name_invalid": "Enter a device name (1–100 characters).",
       "presence_required": "Assign recipient presence.",
       "migration_source_changed": "Power and energy sources must stay unchanged when migrating calibration.",
-      "water_units": "Choose a total meter in L or m³ and flow in a compatible volume-per-time unit."
+      "water_units": "Choose a total meter in L or m³ and flow in a compatible volume-per-time unit.",
+      "cold_meter_required": "Select the whole-house cumulative water meter for cold-water learning.",
+      "washer_inputs_required": "Select both the washing machine on/off binary sensor and its power sensor.",
+      "cold_source_invalid": "Select separate, existing entities for the appliance inputs.",
+      "washer_power_units": "Select a washing machine power sensor with W or kW."
     },
     "abort": {
       "single_instance_allowed": "Only one instance allowed."
@@ -165,7 +176,14 @@
           "water_meter_interval": "Maximum gap between actual meter reports (s)",
           "water_meter_delay": "Maximum measurement and reporting delay (s)",
           "water_meter_resolution": "Meter resolution (litres)",
-          "water_auto_no_draw": "Use reliable periodic meter reports for draw-free evidence (optional)"
+          "water_auto_no_draw": "Use reliable periodic meter reports for draw-free evidence (optional)",
+          "cold_water_learning": "Learn cold-water use from frequent, actual meter readings (optional)",
+          "dishwasher_state": "Dishwasher operation state (Home Connect or program-running binary sensor)",
+          "dishwasher_cold_only": "Dishwasher is connected to cold water only",
+          "washer_state": "Washing machine on/off binary sensor",
+          "washer_power": "Washing machine power (W or kW)",
+          "washer_start_watts": "Washing machine activity threshold (W)",
+          "washer_cold_only": "Washing machine is connected to cold water only"
         }
       },
       "nfc": {
@@ -193,7 +211,11 @@
       "device_name_invalid": "Enter a device name (1–100 characters).",
       "presence_required": "Assign recipient presence.",
       "migration_source_changed": "Power and energy sources must stay unchanged when migrating calibration.",
-      "water_units": "Choose a total meter in L or m³ and flow in a compatible volume-per-time unit."
+      "water_units": "Choose a total meter in L or m³ and flow in a compatible volume-per-time unit.",
+      "cold_meter_required": "Select the whole-house cumulative water meter for cold-water learning.",
+      "washer_inputs_required": "Select both the washing machine on/off binary sensor and its power sensor.",
+      "cold_source_invalid": "Select separate, existing entities for the appliance inputs.",
+      "washer_power_units": "Select a washing machine power sensor with W or kW."
     }
   }
 }

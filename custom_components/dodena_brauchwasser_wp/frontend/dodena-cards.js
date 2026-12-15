@@ -1,8 +1,8 @@
 /** DODENA Lovelace card picker registration and shared instance lifecycle. */
-import { CARD_NAMES, VERSION, STYLE, cardName, tr, german, discover, eligibleInstances, selectInstance, translateNative, nativeCard, element, heading, messageCard, entityId } from './shared.js?v=0.1.19';
-import { renderReserve } from './reserve-card.js?v=0.1.19';
-import { DrawGuide } from './draw-card.js?v=0.1.19';
-import { EDITOR_TAG } from './editor.js?v=0.1.19';
+import { CARD_NAMES, VERSION, STYLE, cardName, tr, german, discover, eligibleInstances, selectInstance, translateNative, nativeCard, element, heading, messageCard, entityId } from './shared.js?v=0.1.20';
+import { renderReserve } from './reserve-card.js?v=0.1.20';
+import { DrawGuide } from './draw-card.js?v=0.1.20';
+import { EDITOR_TAG } from './editor.js?v=0.1.20';
 
 const COMPACT={uebersicht:['select:operation_mode','sensor:temperatur_geschaetzt','sensor:zieltemperatur_effektiv','sensor:restheizdauer','sensor:betriebszustand','sensor:leistung'],temperatur:['sensor:temperatur_geschaetzt','sensor:temperatur_unsicherheit','sensor:zieltemperatur_effektiv','sensor:restheizdauer']};
 class DodenaCard extends HTMLElement {
@@ -39,7 +39,11 @@ class DodenaCard extends HTMLElement {
         this.host.replaceChildren(messageCard(!this.config.entry_id&&eligible.length>1?tr(current,'Bitte das Gerät im Karteneditor auswählen.','Select the device in the card editor.'):tr(current,'Kein geeignetes oder freigegebenes DODENA-Gerät verfügbar.','No compatible or authorized DODENA device available.')));return;
       }
       if(kind==='warmwasservorrat'){
-        const states=Object.entries(instance.ids).filter(([k])=>k.startsWith('sensor:warmwasservorrat_')).map(([k,id])=>[k,current.states[id]?.state]);
+        const states = Object.entries(instance.ids)
+          .filter(([key]) => key.startsWith('sensor:warmwasservorrat_') ||
+            key === 'sensor:cold_water_status' || key === 'button:learn_wc_flush')
+          .map(([key, id]) => [key, id, key === 'button:learn_wc_flush' ?
+            Boolean(current.states[id] && current.states[id].state !== 'unavailable') : current.states[id]?.state]);
         const sig=JSON.stringify([instance.entry_id,instance.name,this.config,german(current),states]);
         if(this.signature!==sig){this.clear();this.signature=sig;this.host.replaceChildren(renderReserve(current,instance,this.config));}
         return;

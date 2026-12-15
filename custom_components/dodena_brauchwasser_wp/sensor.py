@@ -71,8 +71,10 @@ class Sensor(Base,SensorEntity):
             from .quality import errors
             from .profile_loader import scoped
             rows=scoped(self.core.db.data['rows'],self.core.config['profile'])
-            return {'differenzierte_fehler':self.core.db.data.get('comparison_report',{}).get('errors',{}),'nach_betriebszustand':{mode:errors([r for r in rows if r.get('mode')==mode]) for mode in ('Waermepumpe','Heizstab','Kombibetrieb','Standby')},'seit_0_1_9':errors([r for r in rows if r.get('estimate_version') in ('0.1.9','0.1.10','0.1.11','0.1.12','0.1.13','0.1.14','0.1.15','0.1.16','0.1.17','0.1.18','0.1.19')]),'v0_1_10':errors([r for r in rows if r.get('estimate_version')=='0.1.10']),'v0_1_11':errors([r for r in rows if r.get('estimate_version')=='0.1.11']),'v0_1_12':errors([r for r in rows if r.get('estimate_version')=='0.1.12']),'v0_1_13':errors([r for r in rows if r.get('estimate_version')=='0.1.13'])}
-        if self.key in ('warmwasservorrat_szenario_min','warmwasservorrat_szenario_max'):
+            return {'differenzierte_fehler':self.core.db.data.get('comparison_report',{}).get('errors',{}),'nach_betriebszustand':{mode:errors([r for r in rows if r.get('mode')==mode]) for mode in ('Waermepumpe','Heizstab','Kombibetrieb','Standby')},'seit_0_1_9':errors([r for r in rows if r.get('estimate_version') in ('0.1.9','0.1.10','0.1.11','0.1.12','0.1.13','0.1.14','0.1.15','0.1.16','0.1.17','0.1.18','0.1.19','0.1.20')]),'v0_1_10':errors([r for r in rows if r.get('estimate_version')=='0.1.10']),'v0_1_11':errors([r for r in rows if r.get('estimate_version')=='0.1.11']),'v0_1_12':errors([r for r in rows if r.get('estimate_version')=='0.1.12']),'v0_1_13':errors([r for r in rows if r.get('estimate_version')=='0.1.13'])}
+        if self.key == 'cold_water_status':
+            return self.core.cold_water.metadata()
+        if self.key in ('warmwasservorrat_szenario_min', 'warmwasservorrat_szenario_max', 'warmwasservorrat_szenario_cold_learning'):
             return {'abdeckung':self.core.reserve_values.get('water_meter_scenario_info'),'hinweis':'Bedingtes Modellszenario, kein gemessener Warmwasseranteil und keine garantierte Grenze.'}
         if self.key=='water_meter_status':
             return {**self.core.water_meter.metadata(),'hinweis':'Gesamtverbrauch, kein gemessener Warmwasseranteil; frische Berichte sind Voraussetzung.'}
@@ -222,4 +224,7 @@ async def async_setup_entry(hass,entry,async_add_entities):
     add('referenz_ausreisser','Automatische Heizendereferenzen · auffällige Leistung','chart-line')
     if c.config.get('water_meter') or c.config.get('water_flow'):
         for key,label,unit in [('water_meter_status','Wasserzähler · Datenqualität',None),('water_meter_total_l','Gesamtwasser · Zählerstand','L'),('water_consumption_delta_l','Gesamtwasser · letzter Bericht','L'),('water_flow_l_min','Gesamtwasser · Volumenstrom','L/min'),('water_meter_age_s','Wasserzähler · Berichts-Alter','s'),('hot_water_draw_max_l','Mögliche Warmwasserentnahme · letzter Bericht','L'),('warmwasservorrat_szenario_min','Mischwasser · Szenario alles Warmwasser','L'),('warmwasservorrat_szenario_max','Mischwasser · Szenario alles Kaltwasser','L')]:add(key,label,'water',unit)
+    if c.cold_water.enabled:
+        add('cold_water_status', 'Kaltwasser · Lernstatus', 'toilet')
+        add('warmwasservorrat_szenario_cold_learning', 'Mischwasser · mit geschätztem Kaltwasser', 'water', 'L')
     async_add_entities(result)

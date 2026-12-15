@@ -1,5 +1,5 @@
-/** Read-only hot-water availability card. No estimate is substituted for missing data. */
-import { element, entityState, numberState, displayNumber, tr, shell, localPath, usableState } from './shared.js?v=0.1.19';
+/** Hot-water availability and optional WC flush learning. */
+import { element, entityId, entityState, numberState, displayNumber, tr, shell, localPath, usableState } from './shared.js?v=0.1.20';
 
 export function renderReserve(hass, instance, config) {
   const {card, body} = shell(hass, instance, 'warmwasservorrat', config);
@@ -35,6 +35,10 @@ export function renderReserve(hass, instance, config) {
     scenario.append(element('strong', tr(hass,'Wasserzähler · Modellszenarien','Water meter · model scenarios')),
       metric(tr(hass,'Alles Warmwasser / alles Kaltwasser','All hot / all cold'), `${displayNumber(hass,lower,0,'l')} – ${displayNumber(hass,upper,0,'l')}`),
       element('div',tr(hass,'Nur gemeldeter Gesamtverbrauch; jüngste Entnahmen können fehlen. Keine garantierten Grenzen.','Reported total consumption only; recent draws may be missing. Not guaranteed bounds.'),'muted'));
+    if (num('szenario_cold_learning') !== null) {
+      scenario.append(metric(tr(hass, 'Mit geschätztem Kaltwasser', 'With estimated cold-water use'),
+        fmt('szenario_cold_learning', 0, 'l')));
+    }
     body.append(scenario);
   }
   if (!config.compact) {
@@ -66,5 +70,51 @@ export function renderReserve(hass, instance, config) {
   const path=localPath(config.calibration_path);
   if(path){const link=element('a',tr(hass,'Zur Entnahmekalibrierung','Open draw-off calibration'));link.href=path;quality.append(link);}
   body.append(quality);
+  const learning = wcLearning(hass, instance);
+  if (learning) body.append(learning);
   return card;
+}
+
+
+function wcLearning(hass, instance) {
+  const buttonId = entityId(instance, 'button', 'learn_wc_flush');
+  const status = entityState(hass, instance, 'sensor', 'cold_water_status');
+  if (!usableState(status)) return null;
+
+  const messages = {
+    ready: ['Bei ruhigem Wasserzähler starten und anschließend einmal spülen.',
+      'Start with an idle water meter, then flush once.'],
+    waiting_for_meter: ['Warte auf einen ruhigen, aktuellen Wasserzähler.', 'Waiting for an up-to-date, idle water meter.'],
+    flush_now: ['Jetzt innerhalb von 90 s einmal spülen. Andere Wasserhähne geschlossen halten.',
+      'Flush once within 90 seconds. Keep other fixtures closed.'],
+    flush_saved: ['WC-Spülung gespeichert.', 'WC flush saved.'],
+    flush_expired: ['Keine passende Spülung im Zeitfenster.', 'No matching flush in the learning window.'],
+    flush_rejected: ['Spülung war keinem einzelnen Verbrauch zuzuordnen.', 'The report could not be attributed to one flush.'],
+    meter_interrupted: ['Zählerbeobachtung unterbrochen.', 'Meter observation interrupted.'],
+  };
+  const labels = messages[status.state] ?? messages.waiting_for_meter;
+  const section = element('div', undefined, 'section');
+  const result = element('div', tr(hass, ...labels), 'muted');
+  result.setAttribute('role', 'status');
+  section.append(element('strong', tr(hass, 'WC-Spülung lernen', 'Learn WC flush')), result);
+
+  if (buttonId && hass.states[buttonId] && hass.states[buttonId].state !== 'unavailable') {
+    const actions = element('div', undefined, 'actions');
+    const button = element('button', tr(hass, 'Lernen starten', 'Start learning'));
+    button.type = 'button';
+    button.disabled = status.state === 'flush_now' || status.state === 'waiting_for_meter';
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        await hass.callService('button', 'press', {entity_id: buttonId});
+      } catch {
+        result.textContent = tr(hass, 'Zähler und Gerätestatus prüfen oder später erneut versuchen.',
+          'Check the meter and appliance status, or try again later.');
+        button.disabled = false;
+      }
+    });
+    actions.append(button);
+    section.append(actions);
+  }
+  return section;
 }

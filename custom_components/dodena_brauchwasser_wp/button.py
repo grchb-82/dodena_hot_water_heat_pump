@@ -26,6 +26,18 @@ class DrawButton(Base,ButtonEntity):
         super().__init__(core,'draw_'+action,name,'mdi:'+icon);self.action=action
     async def async_press(self):await self.core.reserve_command(self.action)
 
+class WCFlushButton(Base, ButtonEntity):
+    def __init__(self, core):
+        super().__init__(core, 'learn_wc_flush', 'WC-Spülung lernen', 'mdi:toilet')
+
+    @property
+    def available(self):
+        return self.core.cold_water.enabled and not self.core.closed
+
+    async def async_press(self):
+        await self.core.learn_wc_flush()
+
+
 async def async_setup_entry(hass,entry,async_add_entities):
     from homeassistant.helpers import entity_registry as er
     registry=er.async_get(hass)
@@ -34,6 +46,8 @@ async def async_setup_entry(hass,entry,async_add_entities):
     from .entity_visibility import retire
     c=hass.data[DOMAIN][entry.entry_id]; hide=bool(c.profile['calibration_fields'])
     if hide:retire(hass,entry,'button',('messung_speichern',))
+    if c.cold_water.enabled:
+        async_add_entities([WCFlushButton(c)])
     manual=[] if hide else [Button(c,'messung_speichern','Manuelle Wassertemperatur · speichern','mdi:content-save')]
     async_add_entities([Button(c,'messanfrage','Temperaturmessung anfordern','mdi:message-question')]+manual+[Button(c,'confirm_last_no_draw','Letzte Messung · keine WW-Entnahme bestätigen','mdi:check-circle-outline'),Button(c,'csv_import','CSV erneut importieren','mdi:database-import'),Button(c,'csv_export','Kalibrierungsdaten exportieren','mdi:database-export'),Button(c,'dashboard_cards_export','Dashboard-Karten exportieren','mdi:view-dashboard-outline'),Button(c,'calibration_card_export','Kalibrierungskarte exportieren','mdi:card-text-outline'),Button(c,'modell_berechnen','Temperaturmodell neu berechnen','mdi:chart-line'),Button(c,'wartung_snooze','Wartungserinnerung 24 h zurückstellen','mdi:clock-outline')]+[Button(c,k,f'{MAINT_LABEL.get(k,k)} bestätigen','mdi:check-decagram') for k in dict.fromkeys(list(c.maintenance_intervals)+list(c.maintenance_events))]+([Button(c,'extended_save','Kal. 7 · Speichern','mdi:content-save'),Button(c,'extended_clear','Kal. 8 · Eingaben verwerfen','mdi:close-circle-outline')] if c.profile['calibration_fields'] else []))
 
