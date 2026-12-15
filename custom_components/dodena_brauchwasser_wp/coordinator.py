@@ -7,7 +7,7 @@ from homeassistant.util import dt as dt_util
 from datetime import timedelta
 from .const import DEFAULTS, DOMAIN, MAINTENANCE
 from .storage import Database
-from .instances import paths, name
+from .instances import device_id_for_entry, paths, name
 from .quality import errors, valid_fit, quiet, training_rows, confidence
 from .environment import sample as environment_sample, values as environment_values, warning_flags
 from .settings import apply_saved, valid_parameters, present_recipients
@@ -43,7 +43,6 @@ from .operation import target_for,observe_supply,migrate,update_operation,next_p
 from .extended_calibration import parse_draft,parse_field
 from .source_calibration import train_sources,advance_interval,project_combined,cop_at
 from .performance import Performance,maintenance_snapshot,compare
-from homeassistant.helpers import device_registry as dr
 from homeassistant.exceptions import HomeAssistantError
 _LOG=logging.getLogger(__name__)
 
@@ -649,8 +648,8 @@ class Core:
             if old==marker:continue
             nid=f'{DOMAIN}_{self.entry.entry_id}_{k}'
             if status:
-                device=dr.async_get(self.hass).async_get_device(identifiers={(DOMAIN,self.entry.entry_id)})
-                title,message=warning_message(k,self.values,self.config,self.db.data,device.id if device else None)
+                device_id = device_id_for_entry(self.hass, self.entry.entry_id)
+                title,message=warning_message(k,self.values,self.config,self.db.data,device_id)
                 await self.hass.services.async_call('persistent_notification','create',{'title':name(self.entry)+' · '+title,'message':message,'notification_id':nid},blocking=True)
                 if self.config.get('push_maintenance' if k=='wartung_faellig' else 'push_warnings',False) and not quiet(self.config,now):
                     await self.notifications.send(message,title=title)

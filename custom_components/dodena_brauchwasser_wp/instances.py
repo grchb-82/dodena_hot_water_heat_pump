@@ -1,5 +1,9 @@
 """Per-entry identity and collision checks; legacy CSV stays with its original entry."""
+import logging
+
 from .const import DOMAIN
+
+_LOG = logging.getLogger(__name__)
 
 def name(entry):
     return str(getattr(entry,'options',{}).get('device_name') or getattr(entry,'data',{}).get('device_name') or 'DODENA Brauchwasser WP')
@@ -23,3 +27,23 @@ def conflict(entries, candidate, exclude=None, check_tags=True):
 def entries(hass):
     manager=getattr(hass,'config_entries',None)
     return manager.async_entries(DOMAIN) if manager else []
+
+
+def device_id_for_entry(hass, entry_id):
+    """Resolve the owning entry's device for use in a notification link."""
+    if hass is None:
+        return None
+    try:
+        from homeassistant.helpers import device_registry
+
+        registry = device_registry.async_get(hass)
+        device = registry.async_get_device_by_identifier((DOMAIN, entry_id), entry_id)
+    except Exception:
+        _LOG.debug("Device registry lookup unavailable", exc_info=True)
+        return None
+
+    device_id = device.id if device is not None else None
+    if (isinstance(device_id, str) and device_id.isascii()
+            and device_id.replace('-', '').replace('_', '').isalnum()):
+        return device_id
+    return None

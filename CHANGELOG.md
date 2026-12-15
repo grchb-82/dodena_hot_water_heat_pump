@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.21
+
+- Resolve notification device links within the owning Home Assistant configuration entry.
+- Keep delivering notifications if the device registry cannot supply a valid device link.
+- See [English release notes](docs/RELEASE_NOTES_v0.1.21.md).
+
 ## 0.1.20
 
 - Treat unchanged coarse-meter readings as inconclusive when assessing a possible draw.

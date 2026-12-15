@@ -1,4 +1,4 @@
-# DODENA Hot Water Heat Pump – 0.1.20
+# DODENA Hot Water Heat Pump – 0.1.21
 
 ![DODENA Hot Water Heat Pump](custom_components/dodena_brauchwasser_wp/brand/icon.png)
 
@@ -83,7 +83,7 @@ Ereignis- und Betriebsdatenaufbewahrung: standardmäßig 30 Tage, einstellbar 1�
 
 Die Betriebsart ist virtuell; sie steuert die Wärmepumpe nicht. Die geschätzte Temperatur ist kein Sicherheits- oder Hygienesensor. Nicht jede Wasserentnahme ist erkennbar. Modellfehler und Heizdauer sind keine garantierten Werte. Die lokale Testsuite ersetzt keinen Live-Test in Home Assistant oder Marketplace.
 
-[Release Notes (English)](docs/RELEASE_NOTES_v0.1.20.md) · [Änderungsprotokoll](CHANGELOG.md) · [Ausführliche deutsche Dokumentation und Versionshistorie](docs/README.de.history.md) · [English](docs/README.en.md)
+[Release Notes (English)](docs/RELEASE_NOTES_v0.1.21.md) · [Änderungsprotokoll](CHANGELOG.md) · [Ausführliche deutsche Dokumentation und Versionshistorie](docs/README.de.history.md) · [English](docs/README.en.md)
 
 ## Lizenz
 

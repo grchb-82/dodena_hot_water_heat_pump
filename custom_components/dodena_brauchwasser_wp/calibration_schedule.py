@@ -1,11 +1,9 @@
 """Per-phase persistent calibration scheduling and native deep links."""
-import logging
 from .model import numeric
-from .const import DOMAIN
+from .instances import device_id_for_entry
 
 DEFAULT_MINUTES = 30
 PHASES = ('heating', 'cooling')
-_LOG = logging.getLogger(__name__)
 
 def phase(mode):
     return 'cooling' if mode == 'Standby' else 'heating'
@@ -27,12 +25,6 @@ def mark(data, mode, ts):
     data['last_request_or_measurement'] = ts
 
 def navigation(core):
-    path = '/config/integrations'
-    try:
-        from homeassistant.helpers import device_registry
-        device = device_registry.async_get(core.hass).async_get_device(identifiers={(DOMAIN, core.entry.entry_id)})
-        if device and isinstance(device.id, str) and device.id.isascii() and device.id.replace('-', '').replace('_', '').isalnum():
-            path = '/config/devices/device/' + device.id
-    except Exception:
-        _LOG.debug("Device navigation unavailable", exc_info=True)
+    device_id = device_id_for_entry(getattr(core, 'hass', None), core.entry.entry_id)
+    path = f'/config/devices/device/{device_id}' if device_id else '/config/integrations'
     return {'url': path, 'clickAction': path}
